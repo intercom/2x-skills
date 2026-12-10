@@ -1,6 +1,6 @@
 ---
 name: five-whys
-description: 'Run an evidence-grounded five-whys RCA: claims verified by fact-checker subagents, causal links stress-tested by a cynic subagent. For internal RCAs, post-mortems, "why did this happen". Not for customer-facing incident write-ups.'
+description: 'Build a verified five-whys causal chain for an internal incident or post-mortem. Not a quick single root-cause hunt, or a customer-facing RCA (use a customer-facing write-up skill, if you have one).'
 ---
 
 # Five whys — grounded and adversarially verified
