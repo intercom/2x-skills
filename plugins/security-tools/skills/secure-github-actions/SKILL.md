@@ -1,10 +1,6 @@
 ---
 name: secure-github-actions
-description: |
-  Harden GitHub Actions workflows against supply-chain and injection attacks when
-  creating, modifying, or reviewing a `.github/workflows/*.yml` file. Skip for
-  unrelated CI work (other CI providers, test harnesses, dependency pinning)
-  that does not touch a workflow YAML.
+description: Harden GitHub Actions workflows against supply-chain and injection attacks when creating, modifying, or reviewing a `.github/workflows/*.yml` file. Skip for unrelated CI work (other CI providers, test harnesses, dependency pinning).
 metadata:
   keywords: github actions, workflow yaml, .github/workflows, expression injection, SHA pin, pull_request_target, claude-code-action
   version: "1.1"
@@ -132,8 +128,7 @@ jobs:
 ```
 
 **Why:** `secrets: inherit` passes every secret the caller has access to. If the
-called workflow is compromised, every secret is exfiltrated. This is a well-documented real-world exfiltration path — incidents have
-traced back to a single `secrets: inherit` repeated across many workflows.
+called workflow is compromised, every secret is exfiltrated.
 
 ### Rule 3: SHA-pin all action references
 
@@ -171,6 +166,9 @@ A tight allowlist is a strong supply-chain control. A good baseline:
 - `anthropics/*` — Claude code actions, if used
 - A short, explicitly-vetted list of third-party actions you actually depend on
   (e.g. `ruby/setup-ruby`, `pnpm/action-setup`) — each pinned by SHA
+- `aws-actions/configure-aws-credentials` (or your cloud's equivalent) if you
+  follow Rule 14 — OIDC credential exchange needs it, so a tight allowlist
+  without it blocks the safe pattern
 
 Anything not on the allowlist is blocked. Before adding a new third-party action, prefer
 `gh` CLI or `actions/github-script` over taking on a new dependency.
@@ -495,22 +493,16 @@ PR creation/approval, unscoped Claude `Bash`, `GITHUB_ENV`/`GITHUB_PATH` writes,
 | `persist-credentials: true` (default) | Credentials in `.git/config` leak via artifacts | Set `persist-credentials: false` |
 | Long-lived cloud keys as secrets | High blast radius, no expiry | Use OIDC token exchange |
 
-## Response Style
+## Output
 
-When applying these rules — reviewing a workflow, answering a question, or writing a
-new file — output the findings, not the process. This skill's body is long (twelve
-rules plus a pre-PR checklist); paraphrasing it back adds tokens and hides the
-verdict.
+Lead with the verdict or the diff. For a review: which rules are violated (by
+number) and where. For a new workflow: the corrected YAML. For a question: the
+answer.
 
-- Lead with the verdict or the diff. For a review: which rules are violated (by
-  number) and where. For a new workflow: the corrected YAML. For a question: the
-  answer.
-- No narration of the review flow. Skip "Now I'll check each rule…",
-  "Let me look at the run: blocks…", "The workflow uses…". If a rule is clean,
-  do not name it; silence is the pass signal.
-- No re-recitation of the rule text. Cite the rule by number ("Rule 1 violation:
-  `${{ github.event.issue.title }}` in `run:` at line 42"); do not paste the
-  rule's explanation back from the body — the reader can see it here.
+- If a rule is clean, do not name it; silence is the pass signal.
+- Cite the rule by number ("Rule 1 violation: `${{ github.event.issue.title }}`
+  in `run:` at line 42"); do not paste the rule's explanation back from the
+  body — the reader can see it here.
 - Show corrected YAML, not prose about corrections. A three-line diff is a
   better fix than a paragraph describing one.
 - One-line step-aside for out-of-scope tasks. When the task doesn't touch a
