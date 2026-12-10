@@ -1,11 +1,6 @@
 ---
 name: cc-cost-analysis
-description: >
-  Analyze Claude Code usage costs from OpenTelemetry data — per-user spend,
-  expensive sessions, context bloat, and model/token cost breakdowns — with a
-  structured framework, ready-to-use query shapes, and cost-model formulas.
-  Triggers on "analyze Claude Code costs", "break down the Claude Code bill",
-  "find expensive sessions", "identify context bloat".
+description: 'Analyze Claude Code usage costs from OpenTelemetry data: per-user spend, expensive sessions, context bloat, model/token breakdowns, with query shapes and cost formulas. "analyze Claude Code costs", "find expensive sessions".'
 ---
 
 # Claude Code Cost Analysis

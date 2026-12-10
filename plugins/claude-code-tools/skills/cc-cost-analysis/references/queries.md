@@ -100,7 +100,7 @@ Shows how cost evolves as sessions progress through turns. Filter to the dominan
     "filters": [
       {"column": "event.name", "op": "=", "value": "api_request"},
       {"column": "event.sequence", "op": "exists"},
-      {"column": "model", "op": "=", "value": "claude-opus-4-6"}
+      {"column": "model", "op": "=", "value": "claude-opus-5-5"}
     ],
     "orders": [{"column": "event.sequence", "order": "ascending"}],
     "limit": 100
@@ -162,7 +162,7 @@ Quantifies how much of the bill comes from long-running sessions.
     "breakdowns": ["model"],
     "filters": [
       {"column": "event.name", "op": "=", "value": "api_request"},
-      {"column": "model", "op": "in", "value": ["claude-opus-4-6", "claude-sonnet-4-6", "claude-haiku-4-5-20251001"]}
+      {"column": "model", "op": "in", "value": ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"]}
     ],
     "orders": [{"op": "COUNT", "order": "descending"}]
   }
@@ -417,7 +417,7 @@ To visualize the sawtooth compaction pattern for a specific session, run two que
     "breakdowns": ["user.email"],
     "filters": [
       {"column": "event.name", "op": "=", "value": "api_request"},
-      {"column": "model", "op": "=", "value": "claude-opus-4-6"}
+      {"column": "model", "op": "=", "value": "claude-opus-5-5"}
     ],
     "orders": [{"op": "SUM", "column": "cost_usd_float", "order": "descending"}],
     "limit": 100

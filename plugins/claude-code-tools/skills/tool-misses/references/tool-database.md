@@ -212,7 +212,7 @@ macOS may have `python3` via Xcode Command Line Tools but not `python`. The
 
 - If `python` is missing but `python3` exists: suggest adding an alias or using `python3` explicitly
 - If both are missing: `brew install python@3.12`
-- CLAUDE.md guidance: "Use `python3` explicitly — `python` is not available on macOS by default."
+- CLAUDE.md note: follow [the configuration-pointer shape](claude-md-templates.md), not a per-tool entry.
 
 ### Sandbox false positives
 

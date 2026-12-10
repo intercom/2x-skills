@@ -1,11 +1,6 @@
 ---
 name: permissions-analyzer
-description: |
-  Vet a Claude Code permission allowlist against a GREEN/YELLOW/RED safety model and reduce permission
-  prompts. Runs on top of the built-in /fewer-permission-prompts scan (and permission auto mode):
-  filters proposed auto-allow commands through a GREEN/YELLOW/RED safety model — never auto-allowing
-  interpreters or package-manager executors — before merging the safe ones into ~/.claude/settings.json.
-  Also turns the proactive "reduce your prompts" suggestions off or on (disable/enable).
+description: 'Vet a Claude Code permission allowlist and reduce prompts: builds on /fewer-permission-prompts and auto mode with a GREEN/YELLOW/RED safety filter, never auto-allowing interpreters. Also toggles prompt-reduction suggestions.'
 disable-model-invocation: true
 metadata:
   keywords:
