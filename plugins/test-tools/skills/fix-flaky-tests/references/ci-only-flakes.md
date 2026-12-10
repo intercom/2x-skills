@@ -29,7 +29,7 @@ profile, e.g. `references/profiles/your-app.md` — add your own if useful.
 |----------|------------------|--------------------|
 | Suffix / identifier collision | Low-resolution identifiers (e.g. second-precision timestamps) are unique when tests run minutes apart locally, but collide when a CI batch runs many tests against one datastore in the same second (whether workers are parallel or a single worker runs a fast sequential batch) | Fix: append high-entropy uniqueness to the identifier |
 | Thread-boundary cache staleness | A cache populated on one thread is read on another (e.g. a server thread vs the test thread). The split exists wherever the code runs across threads (browser driver, background worker) — a naive single-threaded local run just doesn't exercise it, so it surfaces in CI | Fix: stub at the boundary the other thread crosses |
-| Cache TTL expiration | Locally the read follows the write immediately; in CI more wall-clock time elapses between them, so a short TTL expires first | Fix: lengthen TTL for the test, or use an in-memory fake |
+| Cache TTL expiration | Locally the read follows the write immediately; in CI more wall-clock time elapses between them, so a short TTL expires first | Fix: an in-memory fake cache, not a longer TTL |
 | Lock / resource contention | No contention with one process; or a real lock taken by earlier code in the batch is never released | Fix: stub the lock/resource when not under test |
 | Background-thread DB race | The code under test spawns a thread whose DB call races the test's transaction rollback — only manifests when that async path runs | Fix: stub the method that spawns the background work |
 
@@ -89,4 +89,4 @@ report; do not measure a speculative fix.
 | Thread-boundary / cache staleness | Fix the stub, push PR, monitor CI |
 | Browser/driver crash noise | Push PR, monitor CI, ignore crashes (noise) |
 | Infrastructure (datastore unavailable) | Close the issue (no code fix) |
-| Unknown / low confidence | Do NOT push a speculative fix — document findings on the issue, gather more CI failure samples, escalate to the owning team |
+| Mechanism not closed (see HARD-RULES in `SKILL.md`) | Do NOT push a speculative fix — document findings on the issue, gather more CI failure samples, escalate to the owning team |

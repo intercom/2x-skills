@@ -12,8 +12,8 @@ How a bot or engineer skips a test in this framework, and how to detect it. Exam
 - Go: `t.Skip(...)`, a `//go:build ignore` guard
 
 ```bash
-# grep pattern(s) that find a skip in this framework
-git log --oneline -1 -- <test_file>   # who skipped it, and when
+# run on: git show origin/<default>:<test_file> | grep pattern(s) that find a skip in this framework
+git log --oneline -1 origin/<default> -- <test_file>   # who skipped it, and when
 ```
 
 A skip is never a valid fix — revert it alongside the real fix.

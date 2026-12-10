@@ -32,8 +32,11 @@ file**:
    the test*, not a source of the repo name.
 2. The target repo is whichever repo contains that file. Check the current checkout first:
    `git ls-files --error-unmatch <test_file>` (or `ls <test_file>`). If it resolves, the
-   current checkout is the target — confirm with `git remote get-url origin`.
-3. **If the current checkout does not contain the failing test file**, you are in the wrong
+   current checkout is the target — confirm with `git remote get-url origin`. If it does not
+   resolve, take `<default>` from `gh repo view --json defaultBranchRef -q .defaultBranchRef.name`, run
+   `git fetch origin +refs/heads/<default>:refs/remotes/origin/<default>`, and check `git ls-tree -r origin/<default> --name-only -- <test_file>`
+   before concluding anything: a stale checkout can lack a file the default branch has.
+3. **If neither the current checkout nor `origin/<default>` contains the failing test file**, you are in the wrong
    repo: the git/PR-history fast exits (`git log`, `gh pr list`) and file-based framework
    detection would silently run against the wrong project. Say so and switch to (or ask the
    user for) the checkout that contains the test before continuing.
