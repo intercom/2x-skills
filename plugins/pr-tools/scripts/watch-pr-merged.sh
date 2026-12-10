@@ -51,10 +51,11 @@ error_streak=0
 # Helper: fetch the PR endpoint with optional ETag, sets $fetch_code, $fetch_etag, $fetch_body
 fetch_with_etag() {
     local response
+    # gh 2.105+ prints hints on stderr even on success; status and headers are on stdout.
     if [[ -n "$etag" ]]; then
-        response=$(gh api "$endpoint" -i -H "If-None-Match: $etag" 2>&1) || true
+        response=$(gh api "$endpoint" -i -H "If-None-Match: $etag" 2>/dev/null) || true
     else
-        response=$(gh api "$endpoint" -i 2>&1) || true
+        response=$(gh api "$endpoint" -i 2>/dev/null) || true
     fi
     # `|| true` keeps set -e/pipefail from killing the script when a failed
     # gh call has no status line or etag header — the caller's error-streak

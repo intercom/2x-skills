@@ -82,6 +82,8 @@ case "$endpoint" in
     ;;
 esac
 
+# gh 2.105+ prints this hint on stderr even when the call succeeds.
+printf 'hint: use gh event listen instead of polling\n' >&2
 if [[ "$with_headers" == "true" ]]; then
   printf 'HTTP/2.0 200\n'
   printf 'etag: "mock-etag"\n'

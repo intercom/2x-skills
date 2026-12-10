@@ -61,7 +61,10 @@ body=$(echo "$line" | jq -c '.body')
 if [[ "$code" == "error" ]]; then
   echo "gh: Could not resolve host: api.github.com" >&2
   exit 1
-elif [[ "$code" == "304" ]]; then
+fi
+# gh 2.105+ prints this hint on stderr even when the call succeeds.
+printf 'hint: use gh event listen instead of polling\n' >&2
+if [[ "$code" == "304" ]]; then
   printf 'HTTP/2.0 304 Not Modified\r\n'
   printf 'etag: "%s"\r\n' "$etag"
   printf '\r\n'

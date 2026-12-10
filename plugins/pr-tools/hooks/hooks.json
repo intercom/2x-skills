@@ -20,6 +20,20 @@
           { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/clear-skill-markers-on-compact.sh\"" }
         ]
       }
+    ],
+    "PostCompact": [
+      {
+        "hooks": [
+          { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/clear-skill-markers-on-compact.sh\"" }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/clear-skill-markers-on-compact.sh\"" }
+        ]
+      }
     ]
   }
 }

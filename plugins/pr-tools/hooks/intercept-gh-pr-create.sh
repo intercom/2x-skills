@@ -21,6 +21,9 @@
 # Read hook event data from stdin
 hook_data=$(cat)
 
+# Stripping only removes text, so without these words nothing below can match; skips jq and Python.
+[[ "$hook_data" == *gh*pr*create* ]] || exit 0
+
 # Extract tool name and command from the JSON
 tool_name=$(echo "$hook_data" | jq -r '.tool_name // empty' 2>/dev/null)
 command=$(echo "$hook_data" | jq -r '.tool_input.command // empty' 2>/dev/null)
