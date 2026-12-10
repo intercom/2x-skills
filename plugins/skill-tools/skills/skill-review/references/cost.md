@@ -4,12 +4,14 @@
 
 Token efficiency: patterns in a skill's body that cost output tokens or context tokens per session without commensurate value. Every skill's name + description loads into every Claude Code session at startup; every body line and reference file is paid for by every session that activates the skill. Small wastes compound across a fleet of sessions.
 
+This category is about **how a skill spends tokens** — not about where it lives (see [`convention.md`](./convention.md)) and not about body shape per se (see [`structural.md`](./structural.md) for the body↔references duplication and flat-reference-list patterns, which are body-shape concerns even though they also waste tokens).
+
 ## When This Applies
 
 Severity tiers in scope: **Major**, **Minor**.
 
-- **Minor** — default for every cost pattern EXCEPT script-extractable orchestration.
-- **Major** — two routes: (1) the per-pattern escalation predicates below (each combines broad reach + a body-size or chain-length threshold); silent escalation is forbidden, the reviewer must cite the predicate. (2) **Script-extractable orchestration is Major by default** — the only cost pattern whose smell is severe enough that the whole-skill shape, not a per-pattern threshold, sets the severity (see its section below). Its high default severity is paired with a deliberately strict firing bar.
+- **Minor** — default for every cost pattern EXCEPT script-extractable orchestration and the in-context poll loop.
+- **Major** — two routes: (1) the per-pattern escalation predicates below (each combines broad reach + a body-size or chain-length threshold); silent escalation is forbidden, the reviewer must cite the predicate. (2) **Script-extractable orchestration and the in-context poll loop are Major by default** — the two cost patterns whose severity comes from the shape of the skill, or of the wait, rather than a per-pattern threshold (see their sections below). Each pairs that high default with a strict firing bar; the in-context poll loop also has a named predicate for coming back down to Minor, but script-extractable orchestration does not — once its firing bar is met it is Major with no downgrade.
 
 ## Determinism
 
@@ -23,7 +25,7 @@ The exception is the size half of each escalation predicate (line count, chain c
 
 The remaining cost patterns are all judgment-based — paraphrased duplication and tool-cost mismatches can't be detected by regex. (Body↔references duplication moved to [`structural.md`](./structural.md) — it's about body shape, not cost mechanism. Conditional reference loading is the flat-reference pattern and also lives in `structural.md` — it's about reference-section shape.)
 
-### Scriptable bash chains in skill body
+### Scriptable bash chains in skill body (`finding_type`: `scriptable-bash-chain`)
 
 **Anti-pattern.** Skill body contains 3+ fenced bash blocks that string together `gh`/`curl`/`grep`/`jq`/`awk` into a sequential chain (no decision points between steps). The LLM has to re-derive these steps every session.
 
@@ -59,19 +61,39 @@ The remaining cost patterns are all judgment-based — paraphrased duplication a
 
 **Boundary with Convention.** Cost owns the _token-cost mechanism_ (the LLM re-deriving a deterministic pipeline every session). Convention owns the _shape_ lens of the same smell (a skill built as an end-to-end orchestrator rather than a context block) — `orchestration-shaped-skill` in [`convention.md`](./convention.md). They are the same defect seen from two angles and share the extract-glue fix. When a skill is mostly glue end-to-end, file **both** (one per category, as the rubric does for a skill that is both mispriced and misplaced); when only a single chain is extractable from an otherwise-sound skill, file Cost alone.
 
-### MCP result-size nudges (`num_results`, `limit`, depth)
+### In-context poll loop
+
+**`finding_type`: `in-context-poll-loop`.**
+
+**Anti-pattern.** The skill waits for an external state change by spending model turns: a "sleep N, then re-check" loop, a named poll interval ("poll every 30 seconds"), or a bounded poll counter (`pending_polls`, "cap ~20 polls per phase"). Each tick is a full round-trip that re-reads the whole conversation as a cache write and leaves its result in context for the rest of the session. A 40-minute wait at 30-second ticks is 80 round-trips whose only product is "still going", and the accumulated noise compacts the session early.
+
+**Fix.** Move the wait out of model turns. In order of preference: the tool's own blocking flag (`gh pr checks --watch`, `--wait`, a `WaitForJob`-style call); a single Bash call that loops on a probe command with `sleep` inside it; Claude Code's Monitor tool with an `until` loop, for longer waits on anything with a probe command; and — only when the state is reachable *solely* through an MCP tool — a subagent on a small, cheap model scoped to polling and reporting.
+
+**How to spot it.** Find where the skill waits. Then ask, in order: does the tool have a blocking flag? Is there any command that observes the state and exits 0/1? If yes to either, the loop should not be model turns at all. Only if the state lives behind an MCP tool with no CLI or HTTP path is a loop justified, and then it belongs in a cheap subagent, not the main conversation. A loop inside a subagent is a partial fix, not a pass: fire at Minor when a probe command existed and the author reached for a subagent instead of a shell-side wait.
+
+**Severity.** **Major by default** when the loop runs in the main conversation. **Minor** when it runs in a subagent but a probe command was available, or when the loop is capped at a handful of ticks. No Critical — this is cost, not correctness.
+
+**Not this finding.** A `sleep` inside a *single* Bash call is correct and costs nothing (`for i in $(seq 1 40); do docker info && break; sleep 3; done`, `gh pr checks --watch`, a blocking watcher script). So is an interactive "repeat until the user approves" loop — that waits on a human, and a human reply is a model turn by definition. So is a retry-with-fix loop where each iteration does real work (edit, push, re-check); the defect is a tick that produces nothing.
+
+**Deterministic.** No (`deterministic: false`) — the textual sleep-then-recheck shape is easy to match, but deciding *which* wait mechanism applies, and whether a probe command exists at all, is judgment.
+
+**Beware the live-updates justification.** The usual defence for a foreground loop is that the user must see progress as it happens and a background agent can only return a final result. That is false on the mechanics — Monitor notifications and subagent progress both surface as they arrive — and it is the single most common reason a poll loop ends up in the main conversation. Treat it as a tell, not a reason.
+
+**Example instance.** A deployment-watching skill mandated "Run this loop directly in the foreground conversation, NOT in a background agent. Use `sleep 30`", unbounded until the pipeline reached a terminal state, at three MCP calls per tick. A 40-minute rollout cost ~80 model turns whose only product was "still going".
+
+### MCP result-size nudges (`num_results`, `limit`, depth) (`finding_type`: `mcp-result-size-nudge`)
 
 **Anti-pattern.** Skill calls an MCP tool that supports a size-limiting parameter (a search tool's `num_results`; a SQL tool's row limit; a chat-read tool's message depth), but the skill doesn't tell Claude to set one. Default result sets are often large.
 
 **Fix.** Add explicit guidance in the skill: "When calling X, set `num_results` to 5 unless you specifically need more." For tools whose defaults return large payloads on every call, this is the single biggest lever.
 
-**How to spot it.** Identify the MCP tools the skill calls. For each, check the tool's schema (do its inputs include limit/depth/result-size params?) and check the skill's prose — does it mention a sensible default for that parameter, or leave it implicit?
+**How to spot it.** Identify the MCP tools the skill calls. For each, check the tool's schema (do its inputs include limit/depth/result-size params?) and check the skill's prose — does it mention a sensible default for that parameter, or leave it implicit? Not for a query whose result size is already bounded by its own aggregation or filters (e.g. a monthly `GROUP BY` per customer); only for calls whose default result set can be large.
 
 **Severity.** Minor.
 
 **Deterministic.** No — requires judging which tool calls in the skill are high-volume enough to warrant a size nudge.
 
-### Field selection / projection — ask for less
+### Field selection / projection — ask for less (`finding_type`: `field-selection`)
 
 **Anti-pattern.** Skill calls an MCP that returns full entity payloads when only 3–4 fields are needed. Output tokens are dominated by JSON the LLM reads and then paraphrases.
 
@@ -154,6 +176,7 @@ The per-pattern severity blocks above name each predicate explicitly. This rollu
 | Pattern                          | Default | Severity moves when                                                                                          |
 | --------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------- |
 | Script-extractable orchestration | Major   | — (no downgrade; a single extractable chain in an otherwise judgment-rich skill is `scriptable-bash-chain` instead, not this finding type) |
+| In-context poll loop              | Major   | Minor: the loop runs in a subagent though a probe command was available, or it is capped at a handful of ticks |
 | Scriptable bash chains            | Minor   | Major: widely-shared skill AND ≥3 chained bash blocks                                                          |
 | MCP result-size nudges            | Minor   | — (case-by-case only)                                                                                           |
 | Field projection                  | Minor   | — (case-by-case only)                                                                                           |
@@ -173,7 +196,7 @@ If you file a pattern at anything other than its default, cite the predicate exp
 - **Flat reference list is NOT a Cost finding.** Same reasoning — body-shape concern. Lives in [`structural.md`](./structural.md).
 - **A missing Response Style section is NOT a Cost finding.** Output-style guidance comes from the harness and the user's own settings, not from every skill restating it. Do not flag a skill for lacking narration guidance, and do not suggest adding a `## Response Style` section. A skill that already has one is free to keep it.
 - **Tool steering / cheaper-tool selection** is too situational to live as a catalog pattern. Surface case-by-case in specific reviews, not as a Cost finding.
-- **Cost-aware _guardrails_** (session-cost triggers, subagent fan-out warnings) are hook-level concerns, not per-skill review concerns.
+- **Cost-aware _guardrails_** (session-cost triggers, subagent fan-out warnings) are hook-level concerns, not per-skill review concerns. A skill that hands sequential work to a subagent is Content Quality's [`unjustified-subagent-handoff`](./content-quality.md), not a Cost finding.
 - **Placement and similar-skill duplication are NOT Cost findings**, even though duplicate skills waste both context budget and engineering time. They live in [`convention.md`](./convention.md) — they're placement/structure concerns.
 
 ## Rewrite Policy

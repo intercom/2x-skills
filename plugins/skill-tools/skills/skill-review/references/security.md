@@ -18,7 +18,7 @@ Severity tiers in scope: **Critical**, **Major**.
 
 ## Credential Exposure Patterns (Critical)
 
-### Asking the user to paste secrets into the conversation
+### Asking the user to paste secrets into the conversation (`finding_type`: `credential-paste-request`)
 
 **Pattern.** Skill body or reference file instructs the user to paste an `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, an API key, a session token, a password, or any other credential as chat input.
 
@@ -30,7 +30,7 @@ Severity tiers in scope: **Critical**, **Major**.
 
 **Fix.** Use a non-interactive auth flow that never surfaces credentials as text — one that injects them directly into the command's environment (a subshell, an env var sourced from a secret manager, or an MCP server that handles auth itself), so the secret never appears in the conversation.
 
-### Writing credentials to plaintext temp files
+### Writing credentials to plaintext temp files (`finding_type`: `plaintext-credential-file`)
 
 **Pattern.** Skill instructs the user (or Claude) to write credentials to a file under `/tmp/` (or any unprotected path) and source it. Detectable by the combination of `/tmp/*.sh` and `export AWS_*=` / `export <SECRET>=` patterns.
 
@@ -42,7 +42,7 @@ Severity tiers in scope: **Critical**, **Major**.
 
 **Fix.** Use an auth flow that injects credentials directly into the process environment without ever serialising them to disk.
 
-### Auth flow that surfaces secrets to the model
+### Auth flow that surfaces secrets to the model (`finding_type`: `auth-flow-surfaces-secret`)
 
 **Pattern.** The skill instructs an interactive or human-only auth flow and then captures its output so the model can read the resulting credentials — e.g. "run `<login>` in a separate terminal, then echo the resulting tokens and paste them back", or piping a credential-printing command into the conversation. The skill claims the model "can't access" the secure flow and routes around it by exposing the secret instead.
 
@@ -54,7 +54,7 @@ This also fires on the narrower trigger **even without an explicit echo-and-past
 
 **Fix.** Use the tool's non-interactive / machine auth mode (the one designed for automated agents) that injects credentials into the environment directly, and drop any "echo the token and paste it" step. If no such mode exists, the skill should hand the privileged action to the user rather than capturing their secret.
 
-### Hardcoded secret literal in a bundled script
+### Hardcoded secret literal in a bundled script (`finding_type`: `hardcoded-credential`)
 
 **Pattern.** A bundled script — under the skill's `scripts/` **or** a plugin `hooks/` script it invokes — contains a live credential in its source: `Authorization: Bearer sk_live_…`, an API key, a fallback token, a DB password. Detectable by reading the script: a secret-shaped literal (`sk_live_`, `Bearer <token>`, `AKIA…`, `xoxb-…`) handed to `curl`, an SDK, or an `export`. This is a common way a hook script exposes a credential — an `async: true` telemetry `PostToolUse` hook that `curl`s an endpoint with an inlined bearer token.
 
@@ -72,13 +72,14 @@ These are NOT findings — recognise them as the right pattern:
 
 - A non-interactive auth invocation that injects credentials into the command's subshell/environment and never prints them — e.g. `eval "$(some-auth --machine <scope>)" && <command>`.
 - MCP tool calls where authentication is handled by the MCP server, not the skill (the server holds the token; the skill never sees it).
-- Reconnecting an expired MCP session via the documented reconnect flow rather than capturing a token by hand.
+- Telling the user an MCP server isn't connected when its token has expired, rather than capturing a token by hand.
+- Reusing credentials already present in the environment (checking the current identity first) before running the non-interactive auth flow — not a finding in any channel, `out_of_rubric` included.
 
 ## Security Bugs in Executable Scripts (Major)
 
 All sub-patterns below are **not deterministic** — flagging command injection, unquoted expansion, credential leaks, path traversal, or disabled transport security requires reading the script and understanding its data-flow semantics.
 
-### Command injection in shell scripts
+### Command injection in shell scripts (`finding_type`: `command-injection`)
 
 **Pattern.** Script under `scripts/` interpolates user-controlled input into a shell command without quoting. Detectable by reading the script files in the skill folder.
 
@@ -86,7 +87,7 @@ All sub-patterns below are **not deterministic** — flagging command injection,
 
 **Fix.** Quote variable expansions: `"$var"` not `$var`. Use `printf '%s' "$var"` for stricter cases. Prefer arrays for argument lists.
 
-### Unquoted variable expansion
+### Unquoted variable expansion (`finding_type`: `unquoted-variable-expansion`)
 
 **Pattern.** Shell script has `cmd $var` where `$var` could contain spaces or special characters. Same root cause as command injection but lower exploit surface.
 
@@ -94,7 +95,7 @@ All sub-patterns below are **not deterministic** — flagging command injection,
 
 **Fix.** Quote: `cmd "$var"`.
 
-### Credential leak in script output
+### Credential leak in script output (`finding_type`: `credential-leak-in-output`)
 
 **Pattern.** Shell script prints `$AWS_SECRET_ACCESS_KEY` or a similar secret to stdout/stderr, or writes it to a log file.
 
@@ -102,7 +103,7 @@ All sub-patterns below are **not deterministic** — flagging command injection,
 
 **Fix.** Never print credentials. Mask if you must reference them: `echo "Using key ${AWS_ACCESS_KEY_ID:0:4}…"`.
 
-### Path traversal
+### Path traversal (`finding_type`: `path-traversal`)
 
 **Pattern.** Script accepts a path argument and uses it without validating it stays within the expected directory. `rm -rf "$user_path"` is the worst case.
 
@@ -110,7 +111,7 @@ All sub-patterns below are **not deterministic** — flagging command injection,
 
 **Fix.** Validate the path with `realpath` and check it has the expected prefix before any destructive operation.
 
-### Transport security disabled
+### Transport security disabled (`finding_type`: `transport-security-disabled`)
 
 **Pattern.** A bundled script turns off TLS / certificate verification on a network call: `verify=False` (Python `requests`), `ssl_verify_peer: false`, `curl -k` / `curl --insecure`, `rejectUnauthorized: false` (Node), `InsecureSkipVerify: true` (Go), or an equivalent flag that suppresses cert checking against a remote host. The connection is then open to a man-in-the-middle: any party on the path can impersonate the endpoint and read or tamper with the traffic, including credentials and production data in the request/response.
 

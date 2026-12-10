@@ -26,6 +26,8 @@ Convention findings are mostly judgment-bound. Placement requires deciding wheth
 
 ## Skill Placement (the wrong-placement predicate)
 
+**`finding_type`: `wrong-placement`.**
+
 ### Decision Tree
 
 Evaluate a skill's placement by matching its content scope to the right location:
@@ -123,6 +125,8 @@ Duplication is the most expensive form of skill rot — two skills in different 
 
 This dimension surfaces potential overlap between the skill under review and other skills in scope so the author can decide: **merge**, **differentiate**, or **leave alone**.
 
+**`finding_type`: `similar-skill-duplicate`** (the merge and differentiate verdicts).
+
 ### What "Similar" Means
 
 Similarity is not a single threshold — it's a layered signal. A pair of skills is only a rot candidate when **two or more** signals line up. A single signal alone is noise.
@@ -193,6 +197,8 @@ Not all skills need hooks. Only suggest a hook when there is a **concrete, deter
 
 ### Finding Types
 
+**`finding_type`: `hook-would-improve-triggering`** (the first row).
+
 | Finding type                                                                                           | Severity                                            | Det? |
 | ------------------------------------------------------------------------------------------------------ | --------------------------------------------------- | ---- |
 | Hook would improve triggering determinism (specific file write, CLI command, or tool invocation event) | Minor (informational)                               | N    |
@@ -231,14 +237,16 @@ Hooks live in the plugin's `hooks.json`:
 
 ```json
 {
-  "hooks": [
-    {
-      "type": "command",
-      "event": "PreToolUse",
-      "matcher": "Write",
-      "command": "path/to/hook-script.sh"
-    }
-  ]
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Write",
+        "hooks": [
+          { "type": "command", "command": "${CLAUDE_PLUGIN_ROOT}/hooks/hook-script.sh" }
+        ]
+      }
+    ]
+  }
 }
 ```
 

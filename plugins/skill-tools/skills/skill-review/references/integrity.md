@@ -4,7 +4,7 @@
 
 Claims made in the skill hold against reality. Three sub-checks:
 
-- **Existence** — every named file, skill, agent, command, slash-command, MCP tool, script, or cross-plugin reference points to something that actually exists, **every named model ID or API parameter exists on the current Claude Platform**, and **every tool the body instructs Claude to call is declared in `allowed-tools`** so the call isn't blocked at runtime.
+- **Existence** — every named file, skill, agent, command, slash-command, MCP tool, script, or cross-plugin reference points to something that actually exists, and **every named model ID or API parameter exists on the current Claude Platform**.
 - **Equivalence** — files declaring "must stay identical" actually match; counts and totals claimed in prose match what's in the referenced tables; **two instructions in the skill's files don't contradict each other** (the skill doesn't say X here and not-X there).
 - **Behaviour** — executable code the skill ships **or invokes** (scripts under the skill's own `scripts/`, shared scripts at the plugin root the SKILL.md references, and runnable `bash`/`python` blocks the body tells Claude to run) actually works as documented: no crash on a documented-valid input, no hardcoded-environment break, no silently-wrong output.
 
@@ -15,7 +15,7 @@ The Existence and Equivalence sub-checks are **binary** — either a reference r
 Severity tiers in scope: **Critical** (Behaviour sub-check only), **Major**, **Minor** (`dated-model-configuration` only).
 
 - **Critical** — a bundled script produces *silently-wrong output* on normal inputs (the `logic-bug-produces-wrong-output` finding). This is the one Integrity violation that fails *silently*: no missing-file signal, no stack trace, just a wrong answer the author trusts. Existence and Equivalence violations are never Critical — Claude surfaces a missing reference rather than silently doing the wrong thing.
-- **Major** — every Existence and Equivalence finding (broken references, an instructed tool missing from `allowed-tools`, divergent rubrics, contradicted counts, contradictory instructions, a dated model configuration that causes a hard API rejection), plus Behaviour findings that fail *loudly* (a script that crashes on a documented input, or breaks on any machine but the author's).
+- **Major** — every Existence and Equivalence finding (broken references, divergent rubrics, contradicted counts, contradictory instructions, a dated model configuration that causes a hard API rejection), plus Behaviour findings that fail *loudly* (a script that crashes on a documented input, or breaks on any machine but the author's).
 - **Minor** — reserved for exactly one Existence finding: a dated model configuration that is merely obsolete but still accepted by the platform. Every other Existence and Equivalence finding stays Major-or-nothing — a reference either resolves or it doesn't, code either works or it doesn't, and there is no partial-integrity tier outside that one case.
 
 ## Blast Radius
@@ -24,7 +24,7 @@ Integrity's existence checks resolve against **the repo / marketplace under revi
 
 ## Existence Sub-Check
 
-### Cross-plugin reference doesn't resolve
+### Cross-plugin reference doesn't resolve (`finding_type`: `broken-cross-plugin-reference`)
 
 **Pattern.** SKILL.md or a reference file mentions `<plugin>:<skill>` (e.g. `acme-tools:foo`) where `<plugin>` ships from the repo under review, and the referenced item is absent from this repo.
 
@@ -34,7 +34,7 @@ Integrity's existence checks resolve against **the repo / marketplace under revi
 
 **Fix.** Either create the referenced item, fix the reference, or remove the claim.
 
-### MCP tool reference doesn't resolve
+### MCP tool reference doesn't resolve (`finding_type`: `broken-mcp-tool-reference`)
 
 **Pattern.** The skill body or a reference file names an MCP tool that doesn't exist — a made-up name (`sf_query`), a stale name from before a server rename, or a short-form name where the skill will actually receive the fully-qualified one (`mcp__plugin_<ns>_<server>__<tool>`). The skill instructs Claude to call it; the call fails at runtime because no such tool is registered.
 
@@ -46,7 +46,7 @@ Integrity's existence checks resolve against **the repo / marketplace under revi
 
 **Fix.** Use the exact registered tool name (fully-qualified `mcp__plugin_<ns>_<server>__<tool>` form where the skill receives it), or correct the stale name. If the skill genuinely doesn't depend on that tool, remove the reference.
 
-### Dated model configuration
+### Dated model configuration (`finding_type`: `dated-model-configuration`)
 
 **Pattern.** The skill, the agents it references or is paired with, or its scripts name a model ID, API parameter, or setting from an older Claude generation — a retired model ID, a manual thinking budget (`thinking.budget_tokens`, `max_thinking_tokens`) where effort now applies, or any parameter the current Claude Platform rejects. Same family as a reference to a non-existent MCP tool: the claim does not resolve.
 
@@ -62,7 +62,7 @@ Integrity's existence checks resolve against **the repo / marketplace under revi
 
 **A pinned but current model ID is not a finding anywhere in this rubric.** The shorthand is the preferred *fix target* once this finding has already fired on a dated generation; it is not itself an enforceable predicate. Convention's closed rubric fires on `model: inherit` only ([`convention.md`](./convention.md)), so a literal current model ID produces no Integrity finding and no Convention finding. Do not reach for a Convention finding to register a preference the rubric does not encode — say it in the out-of-rubric channel if it is worth saying at all.
 
-### Internal slash-command or skill reference doesn't resolve
+### Internal slash-command or skill reference doesn't resolve (`finding_type`: `broken-internal-reference`)
 
 **Pattern.** The skill names a `/slash-command` or a `Skill(skill: "<plugin>:<name>")` / skill invocation that has no backing skill or command in the repo under review — a dead reference (`/quality-check` with no such skill), or a bare `/create-pr` where the correct invocation is `Skill(skill: "<plugin>:create-pr")` and the unqualified form won't resolve as written.
 
@@ -71,20 +71,6 @@ Integrity's existence checks resolve against **the repo / marketplace under revi
 **Deterministic.** Yes — same-repo existence check, identical mechanism to the cross-plugin reference check.
 
 **Fix.** Point at a command/skill that exists and invoke it in the resolvable form, or remove the claim. Apply the same out-of-blast-radius exclusions below (a runtime or third-party-marketplace command is not flagged).
-
-### Instructed tool is missing from `allowed-tools`
-
-**Pattern.** The skill body (or a reference file) tells Claude to invoke a tool — `Skill(...)`, an `Agent` / `Task` subagent dispatch, `WebFetch`, `WebSearch`, `Bash` to run a bundled script, or a fully-qualified MCP tool (`mcp__plugin_<ns>_<server>__<tool>`) — but that tool is **absent from the skill's declared `allowed-tools`**. When `allowed-tools` is set, Claude Code restricts the skill to exactly that surface, so the instructed call is denied at runtime: the subagent never launches, the bundled script is unreachable dead code, the web fetch is blocked. The skill claims a capability its own declared surface can't deliver — a broken claim, the same shape as a reference that doesn't resolve.
-
-**Detection.** Read the `allowed-tools` frontmatter, then scan the body and reference files for tool invocations the skill *instructs*: `Skill(skill: "...")`, "dispatch the Agent tool", "use `WebFetch`", `bash`/`python` blocks the body says to run (these need `Bash`), and named MCP tools. For each instructed tool, check it's present in `allowed-tools` directly or via a wildcard (`mcp__plugin_<ns>_<server>__*` covers that server's tools). Flag any instructed tool not covered.
-
-**Severity.** Major.
-
-**Deterministic.** Yes — set-difference between the tools the body instructs and the `allowed-tools` list. Judgment is only needed to recognise an *instruction to call* a tool versus a passing mention; the membership check itself is mechanical.
-
-**Fix.** Add the missing tool to `allowed-tools` (use the wildcard or fully-qualified form for MCP tools), or stop instructing it if the skill genuinely doesn't need it.
-
-**Direction.** This finding fires in **one direction only — instructed-but-undeclared.** The inverse (a tool *declared* in `allowed-tools` but never invoked in the body) is **not** flagged: `allowed-tools` is a superset policy, an unused declaration makes no false claim, and flagging it adds noise with no runtime consequence. See the false-positive guardrails for the `allowed-tools`-absent case.
 
 ### Out-of-blast-radius prefix flagged as broken
 
@@ -100,7 +86,7 @@ Graceful-degradation phrasing ("if installed", "or the equivalent fallback") is 
 
 ## Equivalence Sub-Check
 
-### Paired files declare "must stay identical" but diverge
+### Paired files declare "must stay identical" but diverge (`finding_type`: `paired-files-diverge`)
 
 **Pattern.** Two files both declare they're supposed to match (a rubric, a list, a table) but the actual content has drifted. The classic shape: a SKILL.md and a companion agent file both declare "this rubric must stay identical" but one side has silently diverged on a predicate, a parenthetical clarification, or an edge-case sentence.
 
@@ -110,7 +96,7 @@ Graceful-degradation phrasing ("if installed", "or the equivalent fallback") is 
 
 **Fix.** Either bring the diverged file back to match, or remove the "must stay identical" declaration if drift is intentional. The cleanest structural fix is to eliminate one of the duplicated copies entirely — make one file the source of truth and have the other reference it.
 
-### Prose count doesn't match referenced table
+### Prose count doesn't match referenced table (`finding_type`: `prose-count-mismatch`)
 
 **Pattern.** SKILL.md says "the table has 7 columns" or "we cover 6 patterns" but the referenced file has a different count.
 
@@ -120,7 +106,7 @@ Graceful-degradation phrasing ("if installed", "or the equivalent fallback") is 
 
 **Fix.** Either update the prose or update the table — whichever was meant.
 
-### Two instructions contradict each other
+### Two instructions contradict each other (`finding_type`: `contradictory-instructions`)
 
 **Pattern.** Two instructions in the skill's files cannot both be followed — the skill says X in one place and not-X in another, applying to the *same* condition. Shapes seen in practice:
 
@@ -145,7 +131,7 @@ This sub-check requires **reading the actual script files** the skill ships or i
 
 **Mandatory read step — and it cuts both ways.** Before emitting *any* Integrity status, enumerate every script the SKILL.md and reference files name or instruct Claude to run (Glob the referenced paths under the skill's `scripts/`, the plugin root, and any `bash`/`python` block the body says to execute), and **Read each one in full.** This is the most under-fired part of Integrity: the bug is real and readable, but the reviewer never opens the file and defaults to a clean pass. The read requirement is therefore *symmetric* — just as a Behaviour finding requires having read the script, an Integrity **`pass` requires having read every referenced script**. You cannot pass what you did not open. If a named script is for some reason unreadable, say so explicitly rather than passing silently; never infer a script works from its filename, its surrounding prose, or the skill merely having evals.
 
-### Script crashes on a documented-valid input
+### Script crashes on a documented-valid input (`finding_type`: `script-crash-on-valid-input`)
 
 **Pattern.** A bundled script raises an unhandled exception on an input the skill documents as supported — an unmapped `dict`/enum key, an unguarded `None`, an index that runs past the end, a type the code didn't anticipate. The skill claims to handle the input; the code doesn't.
 
@@ -155,7 +141,7 @@ This sub-check requires **reading the actual script files** the skill ships or i
 
 **Fix.** Handle the documented input explicitly — map the missing key, guard the `None`, validate before indexing. Show the corrected code. The classic shape is `MAPPING[value]` where `value` comes from user/Claude input but `MAPPING` doesn't cover every documented case — a `KeyError` waiting on the first unlisted value.
 
-### Hardcoded environment assumption
+### Hardcoded environment assumption (`finding_type`: `hardcoded-environment-assumption`)
 
 **Pattern.** A bundled script embeds something tied to one machine: an absolute home path (`/Users/<name>/...`, `/home/<name>/...`), a fixed directory that only exists on the author's box, or a missing `if __name__ == "__main__":` / dependency guard that prevents the script from running as the skill documents. Works for the author, breaks for everyone else and in CI.
 
@@ -165,7 +151,7 @@ This sub-check requires **reading the actual script files** the skill ships or i
 
 **Fix.** Derive the path at runtime (`Path.home()`, `os.environ`, `${CLAUDE_PLUGIN_ROOT}`, an argument with a sensible default), or document the required setup explicitly. Add the missing `__main__` guard. Show the corrected snippet.
 
-### Logic bug produces wrong output
+### Logic bug produces wrong output (`finding_type`: `logic-bug-produces-wrong-output`)
 
 **Pattern.** The code runs cleanly and returns a result, but the result is wrong on normal inputs. Over-broad regex that matches more than intended (`#?(\d+)` capturing any digit run, not just PR numbers), an off-by-one in a slice or range, the wrong field read from a payload, a comparison that inverts under an expected value.
 
@@ -179,7 +165,7 @@ This sub-check requires **reading the actual script files** the skill ships or i
 
 - **Out-of-blast-radius prefixes never get flagged.** This is the single most common Integrity false positive. The full prefix exclusion list is above — treat absence of any reference that resolves outside the repo under review as valid by default.
 - **Graceful-degradation phrasing is correct usage.** "If `<plugin>:foo` is installed…" or "fall back to manual review if the script isn't available" — these are NOT broken-reference signals, they're correct depend-but-degrade patterns.
-- **No `allowed-tools` block → no instructed-tool finding.** When the frontmatter omits `allowed-tools` entirely, the skill inherits the session's full toolset, so nothing is blocked — never raise the instructed-tool finding against a skill that declares no `allowed-tools`. The finding applies only when `allowed-tools` is present *and* an instructed tool falls outside it. Likewise, do not flag the inverse (declared-but-uninvoked tool) — that's the superset-policy case, not a broken claim.
+- **A tool missing from `allowed-tools` is not a finding.** `allowed-tools` pre-approves the listed tools for the turn that invokes the skill; it never restricts which tools the skill can call, and unlisted tools still run under the user's permission settings ([skills docs](https://code.claude.com/docs/en/skills), "Pre-approve tools for a skill"). A skill that declares a narrow grant and instructs other tools makes no broken claim. Restriction is `disallowed-tools`.
 - **Conditional branches are not contradictory instructions.** "If the issue is single-file, attempt the fix; otherwise just describe it" is correct branching, not a contradiction — the two directives apply to *different* conditions. Only raise the contradictory-instructions finding when both directives govern the *same* condition and cannot both hold. Graceful-degradation/fallback phrasing and a "don't do this" anti-pattern shown beside the real instruction are likewise not contradictions.
 - **A model name kept for the record is not `dated-model-configuration`.** A model name inside a historical note, changelog entry, or telemetry query that must keep naming the old model to match recorded data is not a broken claim. Nor is the repo's own agent `model:` shorthand (`haiku`/`sonnet`/`opus`) — that's Convention's, not Integrity's.
 - **Behaviour findings require reading the script — never speculate.** No crash / hardcoded-path / wrong-output finding may be raised from SKILL.md prose alone. If the relevant script isn't read, there's no Behaviour finding.
@@ -190,9 +176,9 @@ This sub-check requires **reading the actual script files** the skill ships or i
 
 **Produce a suggested rewrite for every Behaviour finding (crash, hardcoded environment, wrong output).** These are about executable code, so the fix is concrete code — show the corrected branch, the runtime-derived path, or the anchored regex inline in the finding's details block, per [`suggested-rewrites.md`](./suggested-rewrites.md). Keep it minimal — patch the defect, don't refactor the surrounding script.
 
-For all other Integrity findings (broken cross-plugin / MCP-tool / command reference, dated model configuration, instructed-tool-not-in-`allowed-tools`, paired-file divergence, prose-count mismatch, contradictory instructions), describe the fix in prose. Two paths exist for paired-file divergence — bringing the diverged side back to match, or eliminating the duplicated copy entirely so one file becomes the source of truth — pick the cheaper one and explain why. Do not write the diff or the merged file.
+For all other Integrity findings (broken cross-plugin / MCP-tool / command reference, dated model configuration, paired-file divergence, prose-count mismatch, contradictory instructions), describe the fix in prose. Two paths exist for paired-file divergence — bringing the diverged side back to match, or eliminating the duplicated copy entirely so one file becomes the source of truth — pick the cheaper one and explain why. Do not write the diff or the merged file.
 
 ## Notes for Implementers
 
-- Most Existence and Equivalence findings are deterministically detectable for the repo under review and same-repo paired files: cross-plugin refs, MCP-tool / command resolution, the instructed-tool-vs-`allowed-tools` set-difference, prose-vs-table counts, and paired-file diffs are all boolean checks once the relevant files are read (`deterministic: true`) — every fact needed to decide them lives in the repo itself. **`dated-model-configuration` and `contradictory-instructions` are both `deterministic: false`**, for different reasons: `contradictory-instructions` because deciding two directives conflict requires semantic judgment, and `dated-model-configuration` because "is this still current" depends on the live Claude Platform surface, which is not something `Read`/`Grep`/`Glob` can check against anything in the repo — the reviewer is drawing on its own knowledge, not a mechanical file comparison. The **Behaviour** sub-check is also judgment-bound — crash / portability / wrong-output detection requires reading the code and reasoning about it, so `deterministic: false` for all three Behaviour finding types. The determinism eval must filter the judgment-bound findings (`dated-model-configuration`, `contradictory-instructions`, and the three Behaviour types) out of its tuple-equality assertion (same treatment as Content Quality), while keeping the boolean Existence/Equivalence findings in scope.
+- Most Existence and Equivalence findings are deterministically detectable for the repo under review and same-repo paired files: cross-plugin refs, MCP-tool / command resolution, prose-vs-table counts, and paired-file diffs are all boolean checks once the relevant files are read (`deterministic: true`) — every fact needed to decide them lives in the repo itself. **`dated-model-configuration` and `contradictory-instructions` are both `deterministic: false`**, for different reasons: `contradictory-instructions` because deciding two directives conflict requires semantic judgment, and `dated-model-configuration` because "is this still current" depends on the live Claude Platform surface, which is not something `Read`/`Grep`/`Glob` can check against anything in the repo — the reviewer is drawing on its own knowledge, not a mechanical file comparison. The **Behaviour** sub-check is also judgment-bound — crash / portability / wrong-output detection requires reading the code and reasoning about it, so `deterministic: false` for all three Behaviour finding types. The determinism eval must filter the judgment-bound findings (`dated-model-configuration`, `contradictory-instructions`, and the three Behaviour types) out of its tuple-equality assertion (same treatment as Content Quality), while keeping the boolean Existence/Equivalence findings in scope.
 - The reason Integrity has almost no Minor tier: a reference either resolves or it doesn't, and code either works or it doesn't — there's no "mostly resolves" or "kind of works". The Critical tier is the deliberate exception, scoped to exactly one finding (`logic-bug-produces-wrong-output`): silent wrong output is worse than a loud missing reference. `dated-model-configuration` is the one deliberate Minor exception: an obsolete-but-still-accepted setting really is a partial case, unlike every other Existence/Equivalence check. Keep both properties when adding further finding types — no Minor beyond that one case, and Critical only for silent-wrongness.

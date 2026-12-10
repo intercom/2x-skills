@@ -13,7 +13,7 @@ Severity tiers in scope: **Major**, **Minor**.
 
 ## Finding Types
 
-### Body↔references duplication (the duplication pattern)
+### Body↔references duplication (the duplication pattern) (`finding_type`: `body-references-duplication`)
 
 **Pattern.** Same rule, code block, or instruction text present in both `SKILL.md` body and a file under `references/`. Claude reads both and pays input tokens twice. Includes paraphrased duplication (same content reworded), not just verbatim copies.
 
@@ -29,7 +29,7 @@ Severity tiers in scope: **Major**, **Minor**.
 
 **How to spot it.** Read the body. For each paragraph, ask: does this same content (or a paraphrased version) exist in a referenced file? If yes, decide which side keeps it (usually references) and replace the body content with a one-line pointer.
 
-### Flat reference list without per-entry scope hints (the flat-reference pattern)
+### Flat reference list without per-entry scope hints (the flat-reference pattern) (`finding_type`: `flat-reference-list`)
 
 **Pattern.** SKILL.md ends with a flat bullet list of every reference file — Claude proactively reads them all because the list invites it to. The "## Reference Files" or "## References" section has 5+ entries and lacks both per-entry scope hints ("**Load when investigating DB latency**") and a guard phrase ("Do NOT pre-load all references").
 
@@ -41,7 +41,7 @@ Severity tiers in scope: **Major**, **Minor**.
 
 **How to spot it.** Find the reference list (usually near the bottom). If 5+ files are listed without per-entry scope hints, that's the anti-pattern. The reference implementation gives each entry a bolded scope phrase plus an arrow-pointer to when it should be loaded.
 
-### Embedded changelog (version history in the body)
+### Embedded changelog (version history in the body) (`finding_type`: `embedded-changelog`)
 
 **Pattern.** A `SKILL.md` body carries the skill's own change history — a `## Changelog` / `## Status` / `## Version History` / `## Release Notes` section, or a run of dated or `vX.Y.Z` version entries describing what changed in each release. A skill body should describe how the skill behaves *now*, not how it got here. Version history belongs in git, full stop: git history is the source of truth, and most repos already derive a per-plugin changelog from it automatically. A hand-typed changelog in the body is redundant with both, loads into every consumer's context, and drifts out of sync the moment it's written.
 
@@ -55,7 +55,7 @@ Severity tiers in scope: **Major**, **Minor**.
 
 **How to spot it.** Read the body top to bottom. A section that reads "here's what we changed in each version" — rather than "here's how this skill behaves now" — is the anti-pattern, even when it also carries a few present-tense facts worth keeping.
 
-### Unconditional detail in an oversized body (the monolith pattern)
+### Unconditional detail in an oversized body (the monolith pattern) (`finding_type`: `monolith-pattern`)
 
 **Pattern.** A `SKILL.md` body over ~24,000 B (~6k tokens) that carries detail only some invocations need — exhaustive query catalogues, every error-code branch, full worked walkthroughs, per-region variants — inline rather than behind a conditional pointer. The whole body loads the moment the skill activates, so a task needing one branch pays for all of them. A `references/` directory does not help here: activation reads the body, not the directory.
 
