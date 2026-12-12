@@ -5,6 +5,18 @@ All notable changes to the `security-tools` plugin are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.1] - 2026-12-10
+
+### Changed
+
+- The response-style section is now a shorter `Output` section that keeps only what is specific to this skill: lead with the verdict or the corrected YAML, cite rules by number, stay silent on clean rules. The generic advice against narrating the review is gone, because that kind of output style comes from the harness and the user's own settings, and repeating it in every skill costs tokens without changing behaviour.
+- Rule 4's baseline allowlist now names `aws-actions/configure-aws-credentials` (or your cloud's equivalent) for teams following Rule 14. A tight allowlist without it blocks the OIDC credential exchange that Rule 14 asks for.
+- The skill description is one line and shorter.
+
+### Removed
+
+- An unsourced claim about real-world incidents from Rule 2's rationale. The rule stands on its own explanation.
+
 ## [0.2.0] - 2026-09-17
 
 ### Added
