@@ -1,0 +1,16 @@
+{
+  "name": "analysis-tools",
+  "version": "0.1.0",
+  "description": "Statistical rigour checks for conclusions drawn from noisy data.",
+  "author": {
+    "name": "Fin 2x"
+  },
+  "keywords": [
+    "statistics",
+    "significance",
+    "power",
+    "data-analysis",
+    "pedro"
+  ],
+  "license": "MIT"
+}
