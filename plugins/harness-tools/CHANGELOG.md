@@ -1,9 +1,15 @@
 # Changelog
 
-All notable changes to the `claude-code-tools` plugin are documented here.
+All notable changes to the `harness-tools` plugin, formerly `claude-code-tools`, are documented here.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.4.0] - 2026-12-12
+
+### Changed
+
+- Renamed the plugin from `claude-code-tools` to `harness-tools`. Claude Code reserves plugin names that start with `claude-`, so the old name failed `claude plugin validate`. Existing installs need `/plugin uninstall claude-code-tools@fin-2x` then `/plugin install harness-tools@fin-2x`. The skills and hooks are unchanged.
 
 ## [0.3.0] - 2026-12-10
 
