@@ -1,6 +1,6 @@
 ---
 name: fix-flaky-tests
-description: Investigate and fix flaky or intermittently-failing tests in any framework and CI system — detects the framework, CI provider, and app profile, then applies the matching classification and fix patterns. Triggers on a flaky-test issue or CI URL, a test that "passes on retry" or "fails in CI but passes locally", a bot that skipped a test, or a request to reopen or dispute the closure or diagnosis of a flaky-test issue (for that case open the issue first; its title or label confirms scope even when the prompt has no flaky-test keywords).
+description: Investigate, fix, or advise on flaky or intermittently-failing tests in any framework and CI. For a flaky-test issue or CI URL, "passes on retry", "fails in CI but passes locally", a bot-skipped test, or disputing a closed flaky-test issue.
 allowed-tools: Bash Read Grep Glob Edit Write Skill
 ---
 
@@ -14,12 +14,13 @@ situation rather than following rigid steps.
 
 <HARD-RULES>
 - NEVER skip a test (xit, skip, pending, `t.Skip`, `.skip`, etc.) as a fix
+- NEVER ship a widened time budget as the whole fix — a longer timeout or deadline, a bigger sleep, a looser wall-clock bound, or re-running the measurement and asserting on the best attempt. Those change how much slack the flake needs, not whether it can happen, and they retire the regression the assertion was guarding. Make the test deterministic instead: freeze or inject the clock, await the condition, or remove the real-time dependency. When more slack is the only honest answer, report that and open no PR.
 - NEVER fabricate a root cause — if you can't identify it, say so
 - NEVER propose a diagnosis-driven fix without the actual CI error message (exception + backtrace — fetched from the CI logs OR already pasted in the prompt / by the user). The cheap fast exits are the sole exception: already-fixed, bot-skip revert, and broken-not-flaky resolve an issue from git/PR history without a CI error and may open a PR. This rule governs the real investigation that follows a failed fast-exit.
 - NEVER proceed with a real investigation if the CI error is not in hand. **"In hand"** = the exception + backtrace is present in the prompt OR was retrieved by a tool. A broken log fetch does NOT mean "no error" when the caller already supplied it in the prompt — check the prompt first, and if the error is there, proceed normally (a headless run with its CI access down but the error pasted is a valid investigation). Only when the error is genuinely absent AND cannot be fetched: **interactive caller** (a user can answer) — stop and ask for it; **headless caller** — no interactive user to answer (an automated or scheduled invocation with nobody to ask; if unsure, assume headless) — ABORT and return the **CI-Logs-Unavailable Abort** (see HARD GATE below). Never downgrade to a guess or a "best-effort" hypothesis; there is no "reduced confidence" mode.
 - NEVER run a test locally, for any reason — not `bundle exec rspec`, `script/test`, `jest`, `pytest`, `go test`, or any equivalent. Not to reproduce, not to confirm a mechanism, not to verify a fix. This holds for every flake category, including seed-reproducible state-poisoning/ordering, and having a local test environment available changes nothing. Diagnose from the CI error and source reading. Whether a replay can be staged on CI at all is a property of the pipeline, not a universal — some let you pin a seed or re-run a named shard; others re-shard on every build so there is nowhere to replay one. Read the discovered provider and profile files before concluding either way, and work from whatever evidence they name. The ban above is on running the test *here*; it says nothing about what CI can be asked to do.
 - NEVER assume infrastructure flakiness without build-wide evidence
-- Only fix if you can identify the root cause with HIGH confidence
+- Outside the fast exits, only fix when the mechanism is closed: the failing assertion in the CI backtrace traces to a named source or test line that produces it (the poisoner and the state it leaves behind, the low-resolution identifier, the unfrozen clock). A category match alone ("looks like state poisoning") is not a closed mechanism; stop and report.
 - NEVER claim a fix is complete until CI is green — a "fix" that fails CI is not a fix. Monitor the PR build, investigate failures, and iterate until it passes.
 - Verification of a proposed fix must come from a green CI build, never from local runs. Local runs cannot replicate CI's real backing services, test-isolation model, or cross-test ordering, so a local pass means almost nothing.
 </HARD-RULES>
@@ -74,13 +75,20 @@ unavailable — which is exactly when an already-fixed or already-PR'd issue wou
 get stuck on the HARD GATE below. Most flaky-test issues are settled here without a full
 investigation.
 
+Read every history and file check below from the remote default branch, never the local
+checkout: a stale checkout can make a test look nonexistent or serve outdated config.
+`<default>` is the repository's default branch name (`gh repo view --json defaultBranchRef -q .defaultBranchRef.name`).
+Run `git fetch origin +refs/heads/<default>:refs/remotes/origin/<default>` first (a bare
+fetch can skip the default branch in a single-branch clone), then use
+`git log origin/<default> -- <path>` and `git show origin/<default>:<path>`.
+
 ### Already Fixed
 
 Many flaky-test issues already have a fix merged but the issue was never closed. Check for a
 merged fix before investigating:
 
-- Test file commits since the issue date: `git log --oneline --since="<issue_date>" -- <test_file>`
-- Source file commits over the same window: `git log --oneline --since="<issue_date>" -- <source_file>`
+- Test file commits since the issue date: `git log --oneline --since="<issue_date>" origin/<default> -- <test_file>`
+- Source file commits over the same window: `git log --oneline --since="<issue_date>" origin/<default> -- <source_file>`
 - Merged PRs referencing the test: `gh pr list --search "<test_file_name>" --state merged --limit 5`
 
 If any surface a relevant merged fix, **STOP** and report it. Also close any stale bot-skip
@@ -97,13 +105,17 @@ starting over.
 
 ### Broken, Not Flaky
 
-`git log --oneline -10 -- <test_file>` and `-- <source_file>`. Signals of broken (not
+`git log --oneline -10 origin/<default> -- <test_file>` and `-- <source_file>`. Signals of broken (not
 flaky): ALL tests in the file fail, deterministically, every run, any seed/order; failures
 started after a specific commit. Fix: update the test's setup for the new dependency.
 
 ### Historical Recurrence (Systemic Signal)
 
-`gh search issues "<test_file_name>" --limit 30 --json number,state,createdAt | jq 'length'`.
+`gh search issues --repo <tracker_repo> "<test_file_path>" --limit 30 --json number,state,createdAt,title`,
+then count the hits whose title names this file. `<tracker_repo>` is the repo the flaky-test
+issue was filed in, which can differ from the code repo (`references/discovery.md` §0); with
+no issue, use the code repo. Without `--repo` the search spans all of GitHub, and a common
+file name picks up other projects' issues.
 **If 3+ issues exist for the same file:** read ALL prior fix PRs, find the common
 vulnerability, and fix it systemically. Fixing only the reported test regenerates the issue
 within weeks. (App profiles record known serial offenders.)
@@ -111,8 +123,9 @@ within weeks. (App profiles record known serial offenders.)
 ### Bot Skips
 
 Automated tools "fix" flaky tests by skipping them — never a valid fix, it only hides the
-failure. Detect the skip with the framework file's grep pattern and check authorship with
-`git log --oneline -1 -- <test_file>`. Action depends on whether the root cause is fixed:
+failure. Detect the skip by running the framework file's grep pattern on
+`git show origin/<default>:<test_file>` (never the local file), and check authorship with
+`git log --oneline -1 origin/<default> -- <test_file>`. Action depends on whether the root cause is fixed:
 
 | Bot skipped | Root cause fixed | Action |
 |-------------|------------------|--------|
@@ -143,26 +156,22 @@ a user to ask:
 - **Interactive caller:** ask the user to paste the error verbatim. A user-pasted error is
   equivalent to a tool-fetched one for this gate. Stop and wait rather than guessing.
 - **Headless caller (no interactive user to answer — an automated or scheduled invocation
-  with nobody to ask; if unsure, assume headless):** the CI error is genuinely absent, so it
-  is **100% unsafe to proceed** — ABORT with the message below. This holds for every
-  detected provider (Buildkite, CircleCI, GitHub Actions) — the missing signal is the CI
-  error, not any one tool. Do NOT substitute local reproduction, code reading, or a
-  speculative write-up for the missing CI error, and do NOT open a PR or post a diagnosis
-  comment. A confident-but-unfounded diagnosis is worse than none: it ships an inert "fix",
-  closes the issue, and sends the next engineer down a false trail. (A local run is never the
-  way out of this: it cannot discover a root cause when the error is absent, and cannot
-  confirm one either. See HARD-RULES.)
+  with nobody to ask; if unsure, assume headless):** ABORT with the message below. This
+  holds for every detected provider (Buildkite, CircleCI, GitHub Actions): the missing signal
+  is the CI error, not any one tool. Code reading, a local run or a speculative write-up does
+  not replace it, and no PR or diagnosis comment goes out. A confident-but-unfounded
+  diagnosis is worse than none: it ships an inert "fix", closes the issue, and sends the next
+  engineer down a false trail.
 
-**Code-only analysis is never an acceptable substitute.** Do not retry failing log calls
-more than twice in a session.
+Do not retry failing log calls more than twice in a session.
 
 ### CI-Logs-Unavailable Abort (headless)
 
-When headless and the CI error cannot be established, stop all work and return the message
-below to the caller — unmissable and unsoftened, it is the entire deliverable. Produce
-nothing else, and in particular no PR and no issue comment. Keep the wording verbatim in
-substance, but name the **detected CI provider** and its feature in place of the Buildkite
-placeholders (the same abort applies to CircleCI and GitHub Actions runs):
+When headless and the CI error cannot be established, return the message below to the
+caller as the whole output: no PR, no issue comment, no partial finding or best-guess
+hypothesis. Keep the wording verbatim in substance, but name the **detected CI provider** in
+place of the generic provider list (the same abort applies to Buildkite, CircleCI and GitHub
+Actions runs):
 
 > **ABORTED — cannot safely investigate this flaky test.** The failing job's CI logs could
 > not be retrieved (the log source for the detected provider — e.g. the Buildkite / CircleCI /
@@ -171,10 +180,6 @@ placeholders (the same abort applies to CircleCI and GitHub Actions runs):
 > wrong root causes, so I did not proceed. **No diagnosis, no PR, and no issue comment were
 > produced.** To re-run: grant this invocation CI log access for the detected provider, or
 > paste the failing job's exception + backtrace, then re-invoke.
-
-Do not soften this into a partial finding, a "here's my best guess" hypothesis, or a
-"blocked, but I reproduced something locally" report. The correct output of a blind
-investigation is the abort message and nothing more.
 
 ## Classify the Failure
 
@@ -185,32 +190,22 @@ resource exhaustion, external-service flake, thread-boundary state, …). Then c
 profile** for product-specific instances (specific services, error classes, infra).
 
 **Infrastructure fast-exit:** a build-wide pattern (many unrelated tests across several
-files failing in one run) almost always means infrastructure, not a test bug — close the
-issue, no code fix. The app profile defines the exact threshold and common infra exceptions.
+files failing in one run with connection- or resource-level errors) almost always means
+infrastructure, not a test bug — close the issue, no code fix. Assertion failures never
+count toward it, however many files they span: that is a shared code or fixture break. The
+app profile defines the exact threshold and common infra exceptions.
 
 **Quick heuristics:** passes on retry in the same build → test-side (state/ordering/timing);
 all tests in a file fail every run → broken by a code change, not flaky.
 
-## Response Style
-
-Skip narration and step commentary ("Now I'll fetch the logs…", "Let me classify this…").
-Speak when you have a finding, a question, or a decision point. Emit the
-CI-Logs-Unavailable Abort verbatim, with no preamble.
-
 ## Investigate Root Cause
 
-Diagnose from the CI error + source reading first — that is what identifies the root cause.
-Reproduction vs verification are different activities. **Reproduction** runs the test to
-observe state while the bug happens. **Verification** ("has my fix worked?") always belongs
-on CI (see below) — never run the test locally to check a fix.
-
-**There is no reproduction step you run yourself.** Diagnose ordering / state-poisoning
-flakes from the failing run's CI evidence — **`references/ci-only-flakes.md`** has the
-method. If code reading cannot close the mechanism, that is the STOP case below — not a cue
-to measure a guess.
-
-**Headless / automated invocation:** a misconfigured local test harness is not your problem —
-you never invoke it. Diagnose from the CI error + code reading and let the PR build verify.
+Diagnose from the CI error and source reading; nothing runs locally (HARD-RULES), and
+verification belongs on CI (see below). For ordering / state-poisoning flakes,
+**`references/ci-only-flakes.md`** has the method for reading the failing run's CI evidence.
+If code reading cannot close the mechanism, that is the STOP case below, not a cue to measure
+a guess. In a headless or automated invocation a misconfigured local test harness doesn't
+matter, since nothing here invokes it.
 
 For **state poisoning** (common), the poisoner is usually a sibling test that mutates global
 state and doesn't restore it; find it by reading the failing shard's test list in the CI log
@@ -220,7 +215,7 @@ For **resource issues**, prefer the infra fast-exit over a test-side fix.
 
 ## Propose and Implement Fix
 
-**Only with a HIGH-confidence root cause.** Fix at the source, not the symptom — a per-test
+**Only with a closed mechanism** (see HARD-RULES). Fix at the source, not the symptom — a per-test
 workaround masks the systemic bug and gets copied by the next engineer.
 
 **Scope before writing:** once the root-cause pattern is known, grep the suite for it. If
@@ -230,7 +225,7 @@ into each test. Lead the PR with the systemic fix; any unskip is secondary.
 For test-level fixes when a systemic fix isn't possible: fix the poisoner, harden the victim
 with explicit setup as defense-in-depth, and follow the framework's mocking conventions.
 
-If you cannot identify the root cause, STOP. Report what you found and tried. No speculative
+If the mechanism is not closed, STOP. Report what you found and tried. No speculative
 changes.
 
 **When creating a PR**, use your PR-creation workflow (e.g. `gh pr create`) rather than
@@ -240,9 +235,8 @@ teams). Enable auto-merge so it lands on green.
 
 ## Verify the Fix
 
-**CI is the only authoritative signal.** A fix that passes 40 local runs but fails in CI is
-not a fix. The fix is complete only when the PR build is green; keep iterating on the branch
-until it passes. A local pass means almost nothing — never treat it as verification.
+The fix is complete when the PR build is green (HARD-RULES); keep iterating on the branch
+until it passes.
 
 For **CI-only flakes**, use measurement-driven verification: compare CI failure rates
 between a baseline branch (unchanged) and an experiment branch (fix) over N builds each,

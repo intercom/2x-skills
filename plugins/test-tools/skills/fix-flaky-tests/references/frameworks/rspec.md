@@ -12,8 +12,8 @@ The generic "automated skip" fast-exit (see `SKILL.md`) appears in RSpec as `it`
 `describe`→`xdescribe`, `context`→`xcontext`, or a trailing `, skip:` / `pending`:
 
 ```bash
-grep -n 'xit\|xdescribe\|xcontext\|, skip:\|pending' <spec_file>
-git log --oneline -1 -- <spec_file>   # who skipped it, and when
+git show origin/<default>:<spec_file> | grep -n 'xit\|xdescribe\|xcontext\|, skip:\|pending'
+git log --oneline -1 origin/<default> -- <spec_file>   # who skipped it, and when
 ```
 
 A skip is never a valid fix. Revert it as part of the real fix (revert + fix root cause in

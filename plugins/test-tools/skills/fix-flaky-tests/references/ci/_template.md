@@ -8,7 +8,7 @@ list for a specific failing job?** Everything in `SKILL.md`'s HARD GATE depends 
 ## Fetching the error
 
 The exact tools/commands/API for this provider. Examples:
-- CircleCI: `get_build_failure_logs` / `get_job_test_results` MCP tools, or the CircleCI API
+- CircleCI: `get_run_failure_report` / `list_job_tests` tools on CircleCI's hosted MCP server, or the CircleCI API
 - GitHub Actions: `gh run view <run-id> --log-failed`, `gh run download`, the Checks API
 
 Parse out: exception/error message + stack trace, total failed-test count, distinct files
