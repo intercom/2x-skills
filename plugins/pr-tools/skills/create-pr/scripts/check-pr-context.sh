@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Returns JSON with repo context needed for PR creation in a single call.
 # Usage: bash "${CLAUDE_PLUGIN_ROOT}/skills/create-pr/scripts/check-pr-context.sh"
-# Output: {"repo":"...","visibility":"PUBLIC|PRIVATE|INTERNAL|UNKNOWN","branch":"...","already_pushed":bool,"default_branch":"..."}
+# Output: {"repo":"...","visibility":"PUBLIC|PRIVATE|INTERNAL|UNKNOWN","visibility_error":"...","branch":"...","already_pushed":bool,"default_branch":"..."}
 
 # `git config --get remote.origin.url` is read-only — it reads the remote without
 # any chance of mutating it (unlike `git remote ...`, which can rewrite remotes).
@@ -13,7 +13,18 @@ if [[ "$REPO_FULL" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]]; then
   GH_REPO=("$REPO_FULL")
 fi
 
-VISIBILITY=$(gh repo view "${GH_REPO[@]}" --json visibility -q '.visibility' 2>/dev/null || echo "UNKNOWN")
+VISIBILITY_ERROR=""
+GH_VISIBILITY_STDERR=$(mktemp)
+VISIBILITY=$(gh repo view "${GH_REPO[@]}" --json visibility -q '.visibility' 2>"$GH_VISIBILITY_STDERR")
+case "$VISIBILITY" in
+  PUBLIC|PRIVATE|INTERNAL) ;;
+  *)
+    # A failed or sandboxed lookup must never read as "repo is public" or "repo is private".
+    VISIBILITY="UNKNOWN"
+    VISIBILITY_ERROR=$(head -n1 "$GH_VISIBILITY_STDERR" | sed -E 's/^[[:space:]]+|[[:space:]]+$//g')
+    ;;
+esac
+rm -f "$GH_VISIBILITY_STDERR"
 
 BRANCH=$(git branch --show-current 2>/dev/null || echo "")
 
@@ -32,7 +43,8 @@ fi
 jq -nc \
   --arg repo "$REPO_FULL" \
   --arg visibility "$VISIBILITY" \
+  --arg visibility_error "$VISIBILITY_ERROR" \
   --arg branch "$BRANCH" \
   --argjson already_pushed "$ALREADY_PUSHED" \
   --arg default_branch "$DEFAULT_BRANCH" \
-  '{repo:$repo,visibility:$visibility,branch:$branch,already_pushed:$already_pushed,default_branch:$default_branch}'
+  '{repo:$repo,visibility:$visibility,visibility_error:$visibility_error,branch:$branch,already_pushed:$already_pushed,default_branch:$default_branch}'

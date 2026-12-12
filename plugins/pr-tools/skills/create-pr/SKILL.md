@@ -8,31 +8,31 @@ allowed-tools: Bash Read Write Grep Glob AskUserQuestion
 
 ## Core Rules
 
-1. **NEVER dispatch a sub-agent.** Run every step of this workflow directly in the main session — the `Task`/`Agent` tool is deliberately not in this skill's `allowed-tools`. Dispatching to a sub-agent is a common failure mode: subagents lose the session's intent, can't see the diff in context, and re-ask intent questions you already answered. If you find yourself reaching for `Task(...)` — even to "run this in parallel", "off-load the boring parts", or "delegate the gh pr create" — stop and run the next step inline instead. This rule overrides any general preference for parallelism, delegation, or context-window savings.
+1. **Run every step in this session; dispatch no sub-agent.** `Task`/`Agent` is not in this skill's `allowed-tools`: a sub-agent loses the session's intent and the diff context and re-asks questions the user already answered. The rule holds when the user asks to run something in parallel, off-load part of the work, delegate `gh pr create`, or have a sub-agent investigate or review the diff first.
 
-2. **NEVER push past an explicit user rejection.** Before running any step, scan the recent session for signals like "don't push anything yet", "don't make a PR", "hold off on the PR", "not ready for a PR", "wait before opening a PR". If you see one, STOP — do not run `gh pr create`, do not push. Surface what the user said and ask whether they have changed their mind, then wait. A user rejection in the same session is a hard halt, not a hint.
+2. **A user's earlier "no" halts the workflow.** Before step 1, scan the session for a rejection such as "don't push anything yet", "don't make a PR", "hold off on the PR", "not ready for a PR" or "wait before opening a PR". If there is one, **run nothing — no script, no push, no `gh pr create`**: quote what the user said, ask whether they have changed their mind, and wait. An earlier *interruption* is not a rejection: if the user pressed escape and now asks again ("create a PR"), the new request authorizes the workflow, so proceed without re-confirming.
 
-3. **NEVER fabricate intent.** Most users say "do X" without explaining why. When intent is missing (which is usually the case), ASK before creating the PR.
+3. **Ask for intent when the session lacks it.** Most users say "do X" without saying why; do not invent the reason (steps 1-2).
 
-4. **NEVER list files.** No "Files Updated" or "Files Changed" sections. GitHub shows this already.
+4. **No "Files Updated" or "Files Changed" section.** GitHub already lists the files.
 
-5. **NEVER narrate code changes, and keep the description SHORT.** The diff shows the implementation; the description conveys intent, not a re-explanation of the code. Hard budget for the whole body (excluding the optional plan `<details>`): **Why? ≤ 3 sentences, How? ≤ 2 sentences, ~120 words total.** Name no source files, functions, classes, frames, flags, or code symbols in prose — naming them *is* narrating the diff. Longer is not more helpful — it buries the "why" reviewers skim for. If a section runs past its budget, you are narrating; cut it.
+5. **Keep the description short and do not narrate the code.** The diff shows the implementation; the description conveys intent, not a re-explanation of the code. Hard budget for the whole body (excluding the optional plan `<details>`): **Why? ≤ 3 sentences, How? ≤ 2 sentences, ~120 words total.** Name no source files, functions, classes, frames, flags, or code symbols in prose — naming them *is* narrating the diff. Longer is not more helpful — it buries the "why" reviewers skim for. If a section runs past its budget, you are narrating; cut it.
 
    **Write it in plain words.** The reader is a colleague who has never seen this code and is skimming between meetings. Use the words you would say to them out loud. Prefer the short common word over the precise-sounding rare one, and a plain verb over a noun built from a verb — "we cache the result" beats "result caching is performed". Drop the vocabulary the diff does not force on you: *leverage, surface, orchestrate, semantics, idempotent, canonical, hydrate, codify, paradigm, unblocks, holistic, non-trivial*. Say what was going wrong, and what happens instead now. **Simpler is not the same as shorter** — the budget above is a ceiling, not a target, and compressing a sentence by swapping plain words for dense ones fails this rule even when it passes the budget. If a sentence would sound odd said aloud to a teammate, rewrite it. Numbers, dates, error text, and issue or PR references stay exactly as they are: plain never means vague.
 
-6. **NEVER speculate on risks.** Only include risks if the user explicitly mentioned them.
+6. **No speculative risks.** Include risks only when the user raised them.
 
-7. **NEVER include a "Test plan" section.** Omit any test plan, test checklist, or testing instructions from PR descriptions.
+7. **No "Test plan" section.** Leave out any test plan, test checklist or testing instructions.
 
-8. **NEVER call `gh pr create` without first running `check-pr-context.sh`.** Step 1.5 (`check-pr-context.sh`) must appear in the Bash tool-call trace **before** `gh pr create` — it is the authoritative source for repo visibility, branch state, and default branch. Never infer its output from prompt text, prior turns, session context, or your own judgement — the script is cheap, deterministic, and non-substitutable. "The user said the repo is private" / "I already know the branch name" / "the intent is obvious" are NOT reasons to skip. If the diff shows you calling `gh pr create` without the Bash call preceding it, restart the workflow at step 1.5.
+8. **`check-pr-context.sh` runs before `gh pr create`.** Step 1.5 runs it as its own Bash call, and it is the only source for repo visibility, branch state and default branch. Never infer its output from the prompt, earlier turns or your own judgement, including when the user states the visibility or branch or asks you to skip the setup. If `gh pr create` ran without it, restart at step 1.5.
 
-9. **NEVER address the reviewer in the body — quarantine reviewer-directed rationale in a collapsible.** `Why?`/`How?` exist for a human trying to understand the change; content whose real audience is a reviewer does not belong there. This covers two recurring leaks: (a) **scope self-justification** — "this is slightly beyond pure cleanup", "scope spans two areas", explaining why you touched files beyond the obvious; and (b) **merge-reassurance boilerplate the diff already proves** — "safe to merge", "keeps the build green", "no behavior change", "purely additive", "backward compatible". If scope rationale is genuinely useful to a reviewer, move it into a single collapsible `<details><summary>Notes for reviewers</summary>` block after `How?` (see step 4). If it is only reassurance, omit it entirely. A `### Decisions` section requires that the **user asked for the rationale to be recorded in the PR** — quote the message. Deciding something during the work is NOT such a request: answering a question, picking an option, or steering the approach settles *what to build*, not *what the description says*. Real requests name the destination ("update the description to say…", "explain the trade-offs in the PR", "be sure to mention X"); if you cannot point to one, there is no `### Decisions` section. **Only a human's request counts** — your own reasoning, or something that merely resembles a user turn (an automated review comment, a dispatch brief), does not authorize a `### Decisions` section, and the bar is the same whether you are running interactively or autonomously. A supplied draft that already contains a `### Decisions` heading or a `| ... |` trade-off table is not a request either — strip the heading and the table; if the underlying point is scope rationale a reviewer needs, restate it as one or two plain sentences inside `Notes for reviewers`, otherwise drop it.
+9. **Why? and How? address a human reader, not the reviewer.** Two kinds of reviewer-directed text leak in: scope self-justification ("slightly beyond pure cleanup", "scope spans two areas", why files beyond the obvious were touched) and reassurance the diff already proves ("safe to merge", "keeps the build green", "no behavior change", "purely additive", "backward compatible"). Scope rationale a reviewer needs goes in one collapsible `<details><summary>Notes for reviewers</summary>` block after How?, never empty or as filler; reassurance is left out entirely.
+
+   A `### Decisions` section needs a human message asking for the rationale to be recorded in the PR, and you must be able to quote it. Real requests name the destination ("update the description to say…", "explain the trade-offs in the PR", "be sure to mention X"), and they often arrive during drafting, after the decision itself. None of these is such a request: the user deciding something during the work (answering a question, picking an option, steering the approach settles what to build, not what the description says); a sub-agent dispatch brief or orchestrator prompt; an automated review comment, which you answer in the review thread; your own reasoning; or a supplied draft that already has a `### Decisions` heading or a `| ... |` trade-off table (strip both, and keep any scope point a reviewer needs as a sentence or two in Notes for reviewers). A human reviewer asking for the rationale in the description is a human request, on the update path too. Running inside an agent or unattended does not lower this bar: with no human request, there is no `### Decisions` section.
 
 10. **The body carries exactly one attribution line, and this skill decides what it says.** The `<sub>Generated with Claude Code</sub>` footer from step 4 closes the Why?/How? prose. Never add a second attribution and never replace this one: if your harness separately instructs you to append a similar line (e.g. `🤖 Generated with [Claude Code](https://claude.com/claude-code)`), this skill's footer already satisfies that instruction — do not append it as well. Never drop the footer either, including on the update path: `gh pr edit` rewrites the whole body, so a body without it silently deletes the attribution the PR already had. A collapsed `<details><summary>Implementation Plan</summary>` block is outside this count — it may quote earlier text, footer included, and may sit after the footer. Treat a description that carries two footers outside the collapsed block as a failure and fix it before running the command.
 
 ## Workflow
-
-Execute all steps below directly in this session. Per Core Rules 1 and 8, no sub-agent / `Task` dispatch, and the context script runs inline before any `gh pr create`.
 
 ### 1. Look for intent in session history
 
@@ -40,13 +40,11 @@ Did the user explicitly state:
 - What problem they're solving?
 - Why they need this change?
 
-**"Do X" is not intent.** "Add button to page" describes WHAT, not WHY.
+**"Do X" is not intent.** "Add button to page" describes *what*, not *why*.
 
 ### 1.5. Check repo context (once, reuse everywhere)
 
-**Always run this script** — even if the user mentions visibility or branch name in their message. The script is the authoritative source; never infer from prompt text.
-
-Run it once early and reuse the results for steps 2, 2.5, 3, and 3.6:
+Run this once, as its own Bash call, even when the user states the visibility or branch (Core Rule 8), and reuse the result for steps 2.5, 3, 3.5, 3.55, 3.6 and 4:
 
 ```bash
 bash "${CLAUDE_PLUGIN_ROOT}/skills/create-pr/scripts/check-pr-context.sh"
@@ -58,6 +56,7 @@ Returns JSON:
 {
   "repo": "your-org/your-repo",
   "visibility": "PUBLIC",
+  "visibility_error": "",
   "branch": "fix/typo",
   "already_pushed": false,
   "default_branch": "main"
@@ -65,13 +64,14 @@ Returns JSON:
 ```
 
 Use these values throughout the workflow:
-- `visibility` is `PUBLIC`, `PRIVATE`, or `INTERNAL`
-- `PUBLIC` → apply public-repo safeguards in steps 2, 2.5, and 3.6
+- `visibility` is `PUBLIC`, `PRIVATE`, `INTERNAL`, or `UNKNOWN`
+- `PUBLIC` → apply public-repo safeguards in steps 2.5, 3, and 3.6
 - `PRIVATE` or `INTERNAL` → skip public-repo safeguards
-- `already_pushed` → if `true`, skip branch rename in step 2 (renaming after push is disruptive)
-- `default_branch` → starting point for base branch in step 3 (adjust if upstream tracking differs)
+- `UNKNOWN` → the lookup failed or returned something unrecognized (common in sandboxed harnesses where `gh` can't reach GitHub or read its keyring token); `visibility_error` carries gh's error. Re-run `gh repo view <repo> --json visibility -q .visibility` once — outside the sandbox, if the harness lets you — and use that value if it now resolves. If it's still unknown, apply the public-repo safeguards in steps 2.5, 3, and 3.6 as a safe default, but tell the user visibility could **not** be verified and quote `visibility_error`. Never state or imply the repo is public.
+- `already_pushed` → if `true`, skip branch rename in step 2.5 (renaming after push is disruptive)
+- `default_branch` → starting point for base branch in step 3.5 (adjust if upstream tracking differs)
 
-Do NOT query `isPrivate` — its polarity inverts the natural-language framing and has caused repeat misreads where `isPrivate=true` was treated as "public".
+Do not query `isPrivate`: its polarity inverts the natural-language framing and has caused repeat misreads where `isPrivate=true` was treated as "public".
 
 ### 2. Ask for intent (usually needed)
 
@@ -89,13 +89,15 @@ Using `branch` from step 1.5: if it looks meaningless, random, or unrelated to t
 
 Prefix the new name with your GitHub login (`gh api user -q .login`) if that succeeds; otherwise omit the prefix. Rename with `git branch -m <new-name>`.
 
-**Public repo branch names:** If `visibility` is `PUBLIC` (from step 1.5), also verify the branch name doesn't contain internal identifiers — internal IDs, customer names, private project codenames, or team-specific references. If it does, suggest a sanitized rename.
+**Public repo branch names:** If `visibility` is `PUBLIC` or `UNKNOWN` (from step 1.5), also verify the branch name doesn't contain internal identifiers — internal IDs, customer names, private project codenames, or team-specific references. If it does, suggest a sanitized rename.
 
 ### 3. Commit and push if needed
 
-If changes aren't committed and pushed, do that first. Always push with `-u` to set upstream tracking: `git push -u origin <branch>`.
+If changes aren't committed and pushed, do that first. Push with `-u` to set upstream tracking: `git push -u origin <branch>`.
 
-**Public repo commit messages:** If the repo is public (per step 1.5), before pushing review all commit messages on the branch (`git log --oneline <base-branch>..HEAD`). If any commit message contains internal identifiers, customer data, internal URLs, or team-specific references, warn the user and suggest amending or squashing before pushing — once pushed to a public repo, commit messages are permanently visible even if force-pushed later (cached by bots, mirrored, or already fetched).
+Run each git and gh step (`git add`, `git commit`, `git push`, `git log`, `gh pr create`) as its own Bash call, never chained with `&&` or `;`: permission rules and hooks match words anywhere in the command line, so `--base main` on a `gh pr create` chained after a push matches a rule such as `Bash(git push * main *)`. When a chained command is denied, split it and run each part on its own; when a single command is denied, take the next step its denial names, such as loading a skill and retrying; if it names none, stop and give the user that command and its denial. Splitting is never a way past a guard aimed at the operation itself.
+
+**Public or unverified repo: stop before `git push`.** When `visibility` is `PUBLIC` or `UNKNOWN`, show the user every commit message on the branch (`git log --oneline origin/<default_branch>..HEAD`), point out any that carry internal identifiers, customer data, internal URLs or team-specific references with a suggested amend or squash, and **push only after the user confirms**. A pushed commit message stays public even after a force-push: bots cache it, mirrors copy it, and others have already fetched it.
 
 ### 3.5. Determine the base branch
 
@@ -105,9 +107,9 @@ Start with `default_branch` from step 1.5. Override it if the current branch has
 
 Before writing the PR description, review the actual diff to ensure it matches the user's intent:
 
-1. Run `git diff <base-branch>...HEAD --stat` to see all files changed
+1. Run `git fetch origin +refs/heads/<base-branch>:refs/remotes/origin/<base-branch>`, then `git diff origin/<base-branch>...HEAD --stat` as a separate call, to see all files changed. Diff against the fetched remote ref, never the bare local branch name: in worktrees and clones the local base branch is often missing or stale, and `git diff <base-branch>...HEAD` fails with "no merge base". The explicit refspec is needed because a clone with a narrow fetch refspec does not create the remote-tracking ref from a plain `git fetch origin <base-branch>`.
 2. Compare the changed files against what the user discussed in this session
-3. If there are **unexpected files** — files changed that weren't part of the conversation — STOP and warn the user:
+3. If there are **unexpected files** (changed files that weren't part of the conversation), stop and ask the user before writing the description:
 
 ```
 I notice the diff includes changes to files we didn't discuss:
@@ -122,7 +124,7 @@ These may be leftover changes from a previous session. Should I:
 
 4. Only proceed once the user has confirmed the diff is intentional
 5. When writing the PR description, base the "How?" section on the **actual diff alone** — the conversation context informs Why, never How
-6. **If a fully-written PR body or "rough notes" were handed to you** — pasted in this skill's `args`, drafted earlier in the session, or carried over from an orchestrator — treat it as raw *intent only*, never as the description to ship, and **discard its structure entirely**. Keep only the underlying intent to inform Why?; regenerate How? from the diff in ≤ 2 sentences of prose. DISCARD every section the draft carries beyond Why?/How? (`### Decisions`, `### What?`, `### How to review`, review notes), every table, and any bulleted file-by-file list — never copy the draft's headings, bullets, or file paths into the shipped body. The shipped body is exactly `### Why?` + `### How?`. The one exception (Core Rule 9): rationale the **user asked to have recorded in the PR** may remain as a `### Decisions` section — and a draft that merely contains such a heading is not that request. Worked example — a draft handed in with a bulleted, file-by-file How? and a scope-defense Decisions:
+6. **A fully-written PR body or "rough notes" handed to you** — pasted in this skill's `args`, drafted earlier in the session, or carried over from an orchestrator — is raw *intent only*, never the description to ship. Keep only the underlying intent to inform Why?; regenerate How? from the diff in ≤ 2 sentences of prose. Discard every section the draft carries beyond Why?/How? (`### Decisions`, `### What?`, `### How to review`, review notes), every table, and any bulleted file-by-file list; never copy the draft's headings, bullets, or file paths into the shipped body. The shipped body is `### Why?` + `### How?`, plus a `### Decisions` section only when Core Rule 9 allows one. Worked example — a draft handed in with a bulleted, file-by-file How? and a scope-defense Decisions:
    ```
    ### How?
    - `app/models/subscription.rb` — added the grace-period column reader.
@@ -134,7 +136,7 @@ These may be leftover changes from a previous session. Should I:
 
 ### 3.6. Public repo description and title safeguards
 
-If the repo is **public** (per step 1.5), the PR description will be visible to anyone on the internet without authentication. Apply these rules:
+If the repo is **public**, or its visibility couldn't be verified (`UNKNOWN`, per step 1.5), the PR description may be visible to anyone on the internet without authentication. Apply these rules:
 
 - **No internal URLs** — internal dashboards (observability, error tracking, metrics), private wikis, internal docs, admin tools, or any company-internal domains
 - **No internal identifiers** — team names, group names, employee names, internal IDs, private project codenames
@@ -146,7 +148,9 @@ These rules apply to the **PR title as well** — the title is even more visible
 
 If the user's stated intent contains sensitive details, rephrase it in generic terms. Ask the user to confirm the sanitized description and title before creating the PR.
 
-**Always print this warning to the user before creating the PR on a public repo:**
+Before creating the PR, print the warning that matches what step 1.5 resolved:
+
+If `visibility` is `PUBLIC`:
 
 ```
 WARNING: This repository is PUBLIC. The PR title, description, comments,
@@ -157,25 +161,38 @@ Please review the PR description above and confirm you're comfortable with
 everything in it being public.
 ```
 
-Wait for the user to explicitly confirm before proceeding with `gh pr create`.
+If `visibility` is `UNKNOWN` (the retry in step 1.5 also failed) — never claim or imply the repo is public, only that it couldn't be checked:
+
+```
+WARNING: This repository's visibility could not be verified (<visibility_error>).
+Public-repo safeguards are applied as a precaution — treat this the same as a
+public repo until visibility is confirmed.
+
+Please review the PR description above and confirm you're comfortable with
+everything in it being public before proceeding.
+```
+
+**Run `gh pr create` only after the user explicitly confirms.**
 
 ### 4. Create or update PR
 
 **Before running `gh pr create` / `gh pr edit`, budget-check the body you drafted** (per Core Rule 5): re-read Why? and How?, count sentences (Why? ≤ 3, How? ≤ 2), and confirm neither names a source file, function, or code symbol. If any check fails, rewrite the offending section shorter before running the command — a body over budget restates the diff and gets flagged for verbosity.
 
-**If you drafted a `### Decisions` section, name the message that asked for it.** Scan back through the session for a human request to record that rationale in the PR (see Core Rule 9) — requests arrive during PR drafting, typically after the decision itself, so check the turns around this one, not just the opening intent. If you cannot quote such a request, delete the section before running the command: move it into `Notes for reviewers` only if a reviewer genuinely needs the scope note, otherwise drop it entirely. **On the update path this gate is the same, and it turns on who asked.** An *automated* review comment asking you to document or record rationale authorizes nothing — it is feedback to answer in the review thread, and "address the review" instructs you to respond, not to publish. A *human* reviewer asking for the rationale in the description is a human request and does count: quote it and keep the section.
+If the body has a `### Decisions` section, quote the human message that asked for it, checking the turns around this one as well as the opening intent (Core Rule 9). Without one, delete the section before running the command, keeping any scope note a reviewer needs in Notes for reviewers.
 
 Use `gh` CLI for all PR operations:
 
 **Create new PR:**
 ```bash
-gh pr create --base "<base-branch>" --title "<title>" --body "$(cat <<'EOF'
+gh pr create --base "<base-branch>" --head "<branch>" --title "<title>" --body "$(cat <<'EOF'
 <description body here>
 EOF
 )"
 ```
 
 If the user explicitly requested a draft PR, add `--draft`.
+
+`--head` takes the branch that was pushed in step 3 — the `branch` value from step 1.5, or the new name if step 2.5 renamed it (`git branch --show-current`). In worktrees and clones whose fetch refspec does not track the new branch, `gh pr create` without it aborts with "you must first push the current branch to a remote" even right after the push.
 
 **Update existing PR:**
 ```bash
@@ -189,11 +206,11 @@ EOF
 
 If PR already exists for branch, update its description. Otherwise create new PR.
 
-**Description format** — by default the body has exactly two sections, `### Why?` and `### How?`, and nothing else. A third `###` section is added ONLY on an explicit user request — `### Decisions` when the user asked for the rationale to be recorded in the PR (Core Rule 9), `### Risks` when the user raised the concern (see Optional sections). Obey the Core Rule 5 budget — Why? ≤ 3 sentences, How? ≤ 2 sentences, ~120 words total:
+**Description format** — by default the body has exactly two sections, `### Why?` and `### How?`, and nothing else. A third `###` section appears only as `### Decisions` under Core Rule 9 or `### Risks` under Core Rule 6. Core Rule 5 sets the length budget:
 ```markdown
 ### Why?
 
-[The problem this solves and why it matters — from the user's explanation, NOT fabricated. ≤ 3 sentences.]
+[The problem this solves and why it matters — from the user's explanation, not fabricated. ≤ 3 sentences.]
 
 ### How?
 
@@ -223,14 +240,14 @@ The footer is the only attribution outside the collapsed `<details>` block (Core
 **Finding the plan file:**
 
 1. **Check conversation history first.** Look in this conversation for a system message containing a path like `~/.claude/plans/<name>.md`. When plan mode was used, the system always injects the full path. Use it directly with the Read tool.
-2. **If not in history**, run `ls -t ~/.claude/plans/*.md | head -5` via Bash to get the 5 most recently modified plan files. Read the first few lines of each to identify which one matches the current task. If no plan clearly matches, or the match is ambiguous, omit the plan section. (Do NOT use Glob for this — Glob sorts alphabetically by filename, not by modification time, and plan filenames are random.)
-3. Paste the plan file's full markdown contents into the `<details>` block. Do NOT include the file path — plan files are gitignored and won't exist in the PR.
+2. **If not in history**, run `ls -t ~/.claude/plans/*.md | head -5` via Bash to get the 5 most recently modified plan files. Read the first few lines of each to identify which one matches the current task. If no plan clearly matches, or the match is ambiguous, omit the plan section. (Do not use Glob for this — Glob sorts alphabetically by filename, not by modification time, and plan filenames are random.)
+3. Paste the plan file's full markdown contents into the `<details>` block. Do not include the file path — plan files are gitignored and won't exist in the PR.
 4. If no plan file is found by either method, omit the entire `<details>` block.
 
-**Optional additions** (default to none — add only when the specific condition holds):
-- `### Decisions` - ONLY when the **user asked for the rationale to be recorded in the PR** and you can quote that request (Core Rule 9). A decision the user made during the work is not a request to publish it. Scope choices you made autonomously ("touched two areas", "went slightly beyond cleanup") belong in the `Notes for reviewers` collapsible, or nowhere.
-- `### Risks` - ONLY if user mentioned specific concerns
-- `<details><summary>Notes for reviewers</summary>` collapsible (after `How?`) - ONLY when there is scope rationale a reviewer genuinely needs beyond the diff (e.g. why files beyond the obvious were touched, or why the change spans more than one area — Core Rule 9). Never add it empty or as filler, and never for merge-reassurance boilerplate ("safe to merge", "purely additive") — that is always omitted, never collapsed.
+**Optional additions** (default to none):
+- `### Decisions` — only under Core Rule 9.
+- `### Risks` — only for concerns the user raised (Core Rule 6).
+- `<details><summary>Notes for reviewers</summary>` collapsible after How? — only for the scope rationale Core Rule 9 routes there.
 
 ### 5. Launch the watchers
 
@@ -242,7 +259,7 @@ bash "${CLAUDE_PLUGIN_ROOT}/scripts/watch-pr-merged.sh" <pr-url>
 bash "${CLAUDE_PLUGIN_ROOT}/scripts/pr-check-watcher.sh" <pr-url>
 ```
 
-Do NOT poll `gh pr view` or `gh pr checks` for comments, merge state, or CI — that is what these watchers replace.
+Do not poll `gh pr view` or `gh pr checks` for comments, merge state, or CI — that is what these watchers replace.
 
 Exit codes:
 - `watch-pr-merged.sh`: 0 = merged (prints `MERGED <sha>`), 1 = closed unmerged, 2 = error, 3 = timed out (prints `RESUME_ETAG=<etag>`)
@@ -251,27 +268,20 @@ Exit codes:
 
 **Exit 3 is not "give up" — it is "resume".** All three cap out at `WATCH_MAX_WAIT=570` seconds (~9.5 min) and exit 3 rather than block forever. On exit 3, immediately re-launch the same script in the background, passing the printed cursor as the second argument: `RESUME_ETAG` for `watch-pr-merged.sh`, `NEXT_SINCE` for `watch-pr-comments.sh`, `RESUME_ETAGS` for `pr-check-watcher.sh`. Skipping this means a PR that merges or gets reviewed hours later is silently missed.
 
-## Response Style
+## Output
 
 Output only what the user needs to act:
 - **Step 2:** the intent question (only if intent is missing from session history)
-- **Step 3.6:** the PUBLIC repo warning block (only on public repos)
+- **Step 3:** the commit messages to confirm before the push (only when visibility is `PUBLIC` or `UNKNOWN`)
+- **Step 3.6:** the repo warning block (only when visibility is `PUBLIC` or `UNKNOWN`)
 - **PR URL** on success
 - **Error messages** when something goes wrong
-
-All other steps run silently. No step narration ("Now I'll run...", "Let me check...", "The script returned..."), no script output recap, no announcing each phase. This skill creates a PR — it does not narrate creating a PR.
 
 ## Anti-Patterns
 
 | Don't | Why |
 |-------|-----|
-| Dispatch a sub-agent / `Task` for this workflow | Core Rule 1 — subagents lose session intent, re-ask questions, and can't see the diff context. Every step runs inline. |
-| Skip `check-pr-context.sh` (step 1.5) | Core Rule 8 — the script is mandatory before `gh pr create`; its output cannot be inferred from prompt text or prior turns. |
-| Open a PR after the user said "don't" | Core Rule 2 — "don't push yet" / "don't make a PR" in the session is a hard halt. Ask, don't override. |
-| Base How? on conversation, not diff | PR description must reflect the ACTUAL changes, not just what was discussed |
+| Base How? on conversation, not diff | PR description must reflect the actual changes, not just what was discussed |
 | Use `#NUMBER` in prose | `#42` links to issue 42 — only use for intentional references, rephrase otherwise |
 | Include internal details in public repos | Internal URLs, team names, customer data, and tool references are visible to anyone — check repo visibility first |
-| Add "Files Updated", "Test plan", or risk sections | Core Rules 4, 6, 7 — these sections are always omitted; GitHub shows the diff, testing is implicit, risks belong in the user's own judgment |
-| Put scope self-justification or "safe to merge / purely additive" reassurance in Why?/How? | Core Rule 9 — that content addresses the reviewer, not a human reader. Scope rationale goes in the `Notes for reviewers` collapsible; reassurance the diff already proves is omitted entirely. |
-| Add a `### Decisions` section for a decision the user made during the work but never asked you to record | Core Rule 9 — deciding what to build is not a request to publish the rationale. Without a quotable request naming the PR/description, the section is omitted. |
-| Add a second attribution line, or drop the footer on an update | Core Rule 10 — the body carries exactly one attribution line, owned by this skill; `gh pr edit` rewrites the whole body so a missing footer silently deletes existing attribution. |
+| State or imply a repo is public when `visibility` is `UNKNOWN` | A failed/unreadable `gh` lookup is not evidence the repo is public — a private repo told it's public gets its cross-links wrongly refused. Report visibility as unverified and quote `visibility_error` instead. |

@@ -65,7 +65,9 @@ comments_etag=""
 review_comments_etag=""
 
 seen_ids_file=$(mktemp)
-trap 'rm -f "$seen_ids_file"' EXIT
+# gh 2.105+ prints hints on stderr even on success; parse stdout only.
+gh_err=$(mktemp)
+trap 'rm -f "$seen_ids_file" "$gh_err"' EXIT
 
 found_new=false
 
@@ -76,9 +78,9 @@ fetch_with_etag() {
     local response
 
     if [[ -n "$etag" ]]; then
-        response=$(gh api "$endpoint" -i -H "If-None-Match: $etag" 2>&1) || true
+        response=$(gh api "$endpoint" -i -H "If-None-Match: $etag" 2>"$gh_err") || true
     else
-        response=$(gh api "$endpoint" -i 2>&1) || true
+        response=$(gh api "$endpoint" -i 2>"$gh_err") || true
     fi
 
     # `|| true` keeps set -e/pipefail from killing the script when a failed
@@ -89,7 +91,7 @@ fetch_with_etag() {
     fetch_body=$(echo "$response" | sed '1,/^\r*$/d')
 
     if [[ "$fetch_code" != "200" && "$fetch_code" != "304" ]]; then
-        echo "Error: gh api $endpoint failed: $response" >&2
+        echo "Error: gh api $endpoint failed: $(cat "$gh_err") $response" >&2
         exit 2
     fi
 }
@@ -105,8 +107,8 @@ read_endpoint() {
     all_body="$fetch_body"
     count=$(jq 'length' <<<"$all_body" 2>/dev/null || echo 0)
     while (( ${count:-0} == 100 )); do
-        body=$(gh api "${endpoint}&page=${page}" 2>&1) || {
-            echo "Error: gh api ${endpoint}&page=${page} failed: $body" >&2
+        body=$(gh api "${endpoint}&page=${page}" 2>"$gh_err") || {
+            echo "Error: gh api ${endpoint}&page=${page} failed: $(cat "$gh_err") $body" >&2
             exit 2
         }
         # Merge via stdin, not --argjson — a full page of large comment
