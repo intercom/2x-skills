@@ -12,10 +12,10 @@ Quick reference — which categories produce rewrites:
 | Integrity | **Yes** for Behaviour findings (concrete code fix); prose for others |
 | Test Coverage | No (describe the eval scenario in prose) |
 | Security | **Yes** for executable-script bugs and hardcoded-secret-in-bundled-script; prose for credential-paste and auth-flow findings |
-| Content Quality | **Yes** for procedure smell / vague context / temporal self-reference, `weak-completion-criterion`, `form-mismatch`, and `negotiable-guardrail`; prose for `no-op-instruction` (**never** a strong-leading-word replacement — that is Cost's `emphasis-inflation`; the rewrite either states a checkable bar or deletes the line) |
+| Content Quality | **Yes** for procedure smell / vague context / temporal self-reference, `weak-completion-criterion`, `form-mismatch`, and `negotiable-guardrail`; prose for `unjustified-subagent-handoff`; prose for `no-op-instruction` (**never** a strong-leading-word replacement — that is Cost's `emphasis-inflation`; the rewrite either states a checkable bar or deletes the line) |
 | Convention | **Yes** for similar-skill "differentiate" verdict, `description-as-routing-signal`, `description-encodes-process`, and `invocation-mode-mismatch`; prose for placement / hook integration / repo-convention |
 | Cost | No (point at the anti-pattern and name the lever; author applies the fix) |
-| Hooks | **Yes** for mechanical script defects (raw-payload-grep, nonstandard-block-convention, unnarrowed-matcher); prose for judgment findings (advertisement migration, heavy-work, hot-event, duplicate, marker, oversized) |
+| Hooks | **Yes** for mechanical script defects (raw-payload-grep, nonstandard-block-convention, unnarrowed-matcher, harness-config-drift, interpolated-output-json, undrained-stdin); prose for judgment findings (advertisement migration, heavy-work, hot-event, duplicate, marker, oversized, unsafe-async) |
 
 The rest of this file is the format spec the rewrite block follows when a category does call for one.
 

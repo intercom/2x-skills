@@ -13,8 +13,8 @@ This category lives entirely in AI judgment. Detection requires understanding wh
 Severity tiers in scope: **Critical** (rare), **Major** (rare), **Minor** (typical).
 
 - **Critical** — declared procedure produces wrong or dangerous output on normal inputs.
-- **Major** — procedure smell, a weak completion criterion, or a form-mismatch, WITH a citable concrete behavior it causes; OR a `negotiable-guardrail` on an irreversible/destructive action (Major by default — no separate consequence needed, mirroring Test Coverage's destructive-guardrail treatment). Don't escalate procedure/criterion/form findings on taste alone.
-- **Minor** — procedure smell, a weak completion criterion, a form-mismatch, or a no-op instruction, without concrete consequence; a `negotiable-guardrail` on a low-stakes action; over-prescription patterns.
+- **Major** — procedure smell, a weak completion criterion, a form-mismatch, or an unjustified subagent handoff, WITH a citable concrete behavior it causes; OR a `negotiable-guardrail` on an irreversible/destructive action (Major by default — no separate consequence needed, mirroring Test Coverage's destructive-guardrail treatment). Don't escalate procedure/criterion/form findings on taste alone.
+- **Minor** — procedure smell, a weak completion criterion, a form-mismatch, an unjustified subagent handoff, or a no-op instruction, without concrete consequence; a `negotiable-guardrail` on a low-stakes action; over-prescription patterns.
 
 ## Determinism
 
@@ -40,10 +40,10 @@ Claude already knows how to query APIs, write migrations, parse logs, and follow
 
 This is perfect: environment names, dataset names, column availability, and an exception rule that Claude couldn't derive from the tool's generic documentation.
 
-**Tooling skill** — warns about a known tool bug:
-> An MCP tool whose fully-qualified name exceeds the runtime's 64-character limit fails to register and can crash the session — prefer a shorter-named alias if the server offers one.
+**CI skill** — warns about a costly tool default:
+> `list_annotations` returns ~100KB of HTML per call — use it only for failure triage, never just to check whether a build passed (use `get_build` for that).
 
-This is the kind of footgun context that saves hours of debugging.
+This is the kind of footgun context that saves wasted tokens and turns.
 
 **Create-migration skill** — documents a project's framework quirks:
 > This project uses advisory locks for migrations. The managed database doesn't support foreign keys. Always use `algorithm: :instant` when available.
@@ -96,7 +96,7 @@ When a skill violates this:
 - The skill can't be combined with other skills effectively
 - Users get frustrated when Claude follows the rigid procedure instead of adapting
 
-### Temporal Self-Reference — Edit History in the Body
+### Temporal Self-Reference — Edit History in the Body (`finding_type`: `temporal-self-reference`)
 
 Skills accumulate edit-history phrasing as they're iterated: "X **now** does Y", "this **no longer** does Z", "we **switched** to W", "that bug **is fixed**, so it returns cleanly". The change was interesting to the author at the moment of editing, but the consumer never saw the prior version — to them the "now / no longer" frame is dead weight, and worse, it rots: the "now" is true only relative to an edit nobody reading the skill can see. Skill bodies should read in **timeless present tense** — state that *X does Y*.
 
@@ -273,6 +273,35 @@ This is the highest-stakes case of `form-mismatch` (a discipline rule in a self-
 
 ---
 
+## Execution Shape — Main Loop vs Subagent
+
+### Unjustified subagent handoff (`finding_type`: `unjustified-subagent-handoff`)
+
+**Pattern.** The skill tells Claude to dispatch a subagent (`Agent`/`Task`, a plugin agent file, "delegate this to a subagent") for work whose result the main loop then builds on, and none of the three reasons that justify a subagent holds:
+
+1. **Parallel, independent units.** Each unit runs on its own, its working context can be thrown away, and only a short result comes back.
+2. **Output the main loop won't reuse.** A wait reachable only through an MCP tool (a status poll with no push notification), a large log dive or broad search where only the conclusion matters.
+3. **A read that must not be anchored** on the main loop's context: an independent review or verification pass.
+
+Each handoff is lossy in both directions: the subagent sees only its brief, and the main loop sees only its summary. When the dispatched work is one step in a sequence, or the next step needs its raw output, the handoff drops session intent and the detail that step needed. Anthropic's agent-design guidance ([when to fold subagents into your main agent loop](https://claude.com/resources/articles/building-agents-when-to-fold-subagents-into-your-main-agent-loop)) makes one loop with skills and tools the default, with subagents for the cases above.
+
+**Fix.** Run the work in the main loop: put the domain procedure in the skill body, a reference file, or another skill loaded with `Skill(...)` instead of a subagent brief. Where a dispatch stays, name which of the three reasons it serves.
+
+**Severity.** Minor by default. **Major** when you can cite a concrete behavior the handoff causes. A PR-creation skill is the classic instance: subagents lost session intent, couldn't see the diff, and re-asked questions the user had already answered, which is why `pr-tools:create-pr` in this marketplace forbids dispatch outright in its Core Rule 1.
+
+**Deterministic.** No — judging whether a dispatch's result is discardable or feeds the next step is judgment-bound.
+
+**How to spot it.** Find every dispatch the skill instructs, in the body and in `references/`. For each, ask what the main loop does with the result. If it feeds the next step, or a single dispatch carries the skill's core work, check the three reasons; none holding is the finding.
+
+**Guardrails — do NOT flag.**
+- Fan-out over independent units (one subagent per project, per file chunk, per repo-specific review skill) that returns short structured results — reason 1.
+- A delegated wait, or a large log dive kept out of the main context — reason 2.
+- `Skill(...)` loads instructions into the current loop; it is not a subagent dispatch.
+
+**Category boundaries.** Cost owns poll loops (`in-context-poll-loop`) and spend; this finding is about context lost at the handoff.
+
+---
+
 ## Out of Scope / False-Positive Guardrails
 
 - **Numbered checklists are not always procedure smell.** A checklist of *things to verify* (not steps to perform in order) is fine — it's a reference structure, not a runbook.
@@ -289,6 +318,8 @@ This is the highest-stakes case of `form-mismatch` (a discipline rule in a self-
 **Produce a suggested rewrite for every procedure-smell / vague-context / `temporal-self-reference` finding that touches SKILL.md.** For `temporal-self-reference`, the rewrite restates the sentence in present tense — keeping the facts that still describe current behaviour and dropping the edit history itself (what changed, the prior behaviour, a since-fixed bug). The edit history is not a current-state fact, so dropping it is not "losing a fact": e.g. "filtering used to time out from a bug that is now fixed, so it returns cleanly" reduces to "filtering returns cleanly" (or to nothing, if that is already stated elsewhere). This is the category where rewrites are most load-bearing — abstract feedback ("this is procedure-smell") doesn't move authors, but a concrete replacement section does. The Rewrite Method earlier in this file is the authoring guide; [`suggested-rewrites.md`](./suggested-rewrites.md) owns the format spec (collapsible block, placement, authoring constraints).
 
 **`weak-completion-criterion` also gets a suggested rewrite** — the sharpened, checkable criterion is concrete and copy-pasteable, so it carries the same load-bearing value. **`no-op-instruction` gets prose only by default** ("delete lines X–Y — they restate the default"); attach a `suggested_rewrite` only when the fix replaces the no-op with a concrete, checkable bar or a named enumeration target rather than deleting it, in which case the rewrite is the replacement line. Never propose a stronger-sounding adjective as the replacement — that is Cost [`emphasis-inflation`](./cost.md), per the Fix above.
+
+**`unjustified-subagent-handoff` gets prose only** — name the dispatch to fold into the main loop and where its procedure should live (body, reference file, or a `Skill(...)` load).
 
 **`form-mismatch` and `negotiable-guardrail` both get a suggested rewrite** — the re-formed guidance is the whole point of the finding and abstract feedback ("wrong form") doesn't move authors. For `form-mismatch`, the rewrite is the guidance in the matching form (the prohibition + a starter rationalization table, the positive output contract, the REQUIRED template field, or the observable-predicate conditional — whichever the mismatch calls for). For `negotiable-guardrail`, the rewrite is the tightened rule: unconditional, or with the vague hedge replaced by a checkable predicate.
 
