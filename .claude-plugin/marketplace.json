@@ -39,6 +39,11 @@
       "name": "incident-tools",
       "source": "./plugins/incident-tools",
       "description": "Evidence-grounded root cause analysis for incidents and post-mortems."
+    },
+    {
+      "name": "analysis-tools",
+      "source": "./plugins/analysis-tools",
+      "description": "Statistical rigour checks for conclusions drawn from noisy data."
     }
   ]
 }
