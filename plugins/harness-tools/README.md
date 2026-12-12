@@ -1,4 +1,4 @@
-# claude-code-tools
+# harness-tools
 
 Meta-tools for running Claude Code well: audit your permission allowlist, fix local toolchain gaps, analyze usage costs, and prune stale saved memories.
 
@@ -8,7 +8,14 @@ Part of the [`fin-2x`](../../README.md) marketplace.
 
 ```
 /plugin marketplace add intercom/2x-skills
-/plugin install claude-code-tools@fin-2x
+/plugin install harness-tools@fin-2x
+```
+
+This plugin used to be called `claude-code-tools`. Claude Code now reserves plugin names that start with `claude-`. If you have the old one installed, remove it and install `harness-tools`:
+
+```
+/plugin uninstall claude-code-tools@fin-2x
+/plugin install harness-tools@fin-2x
 ```
 
 ## Skills
@@ -20,7 +27,7 @@ Part of the [`fin-2x`](../../README.md) marketplace.
 
 ## Hooks
 
-`claude-code-tools` installs opt-out nudge hooks (all non-blocking — they only inject a context reminder):
+`harness-tools` installs opt-out nudge hooks (all non-blocking — they only inject a context reminder):
 
 - A `PermissionRequest` counter plus a `PostToolUse` hook that suggests `/permissions-analyzer` after you've been prompted for approval several times in a session. Question and plan-approval dialogs, and prompts in auto or bypass-permissions mode, don't count: an allowlist can't remove those.
 - A `PostToolUse` hook that suggests `/tool-misses` when a genuine `command not found` or BSD/GNU incompatibility shows up in command output.
