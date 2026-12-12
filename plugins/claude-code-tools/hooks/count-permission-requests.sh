@@ -7,6 +7,12 @@
 
 input=$(cat)
 
+# Question/plan dialogs and auto/bypass-mode prompts are ones an allowlist cannot remove.
+tool_name=$(echo "$input" | jq -r '.tool_name // ""')
+permission_mode=$(echo "$input" | jq -r '.permission_mode // ""')
+case "$tool_name" in AskUserQuestion|ExitPlanMode) exit 0 ;; esac
+case "$permission_mode" in auto|bypassPermissions) exit 0 ;; esac
+
 session_id=$(echo "$input" | jq -r '.session_id // "unknown"')
 
 count_file="/tmp/permissions-analyzer-count-${session_id}"

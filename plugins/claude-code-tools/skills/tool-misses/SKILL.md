@@ -1,9 +1,8 @@
 ---
 name: tool-misses
 description: >
-  Scan recent Claude Code sessions for "command not found" errors and BSD/GNU
-  incompatibilities on macOS, fix them via Homebrew, and record availability in
-  CLAUDE.md; runs only when the user invokes /tool-misses (scan | on | off | status).
+  Resolve local missing CLI tools and BSD/GNU incompatibilities on macOS when the
+  user invokes /tool-misses (scan | on | off | status).
 disable-model-invocation: true
 metadata:
   keywords:
@@ -17,14 +16,7 @@ allowed-tools: Bash Read Edit Write AskUserQuestion
 # Tool Misses
 
 Scan recent Claude Code sessions for tool failures — missing commands and BSD/GNU
-incompatibilities — then fix them with Homebrew and record availability in CLAUDE.md.
-
-## Response Style
-
-Skip narration and transitional commentary. Run each step, then present the findings
-or ask the user directly. Do not preface tool calls with sentences like "Now I'll run
-the scanner" or "Let me check whether Homebrew is installed", and do not paraphrase
-script output the user can already see — show the tables and the questions, nothing else.
+incompatibilities — then fix them with Homebrew and, where useful, point CLAUDE.md at their configuration.
 
 ## Workflow
 
@@ -84,14 +76,15 @@ command -v g<tool>       # Is the GNU version available?
 brew --prefix 2>/dev/null # Is Homebrew installed?
 ```
 
-Categorize each tool as: still missing, now installed but not in CLAUDE.md, or fully resolved.
+Categorize each tool as: still missing, installed with an unlinked configuration source, or fully resolved.
+No configuration source means no guidance edit is needed; installed tools need no inventory.
 
 ### Step 3: Look up fixes
 
 Consult `references/tool-database.md` for each detected tool to find:
 - The correct Homebrew formula
 - The g-prefix command name (for GNU tools)
-- Guidance text for CLAUDE.md
+- Tool-specific fix guidance (not an inventory to copy into CLAUDE.md)
 
 For tools not in the database, note them as "unknown — manual resolution needed".
 
@@ -115,10 +108,10 @@ Show the findings in tables grouped by status:
 |------|--------|
 | jq   | Now installed |
 
-## GNU Tools Available but Not in CLAUDE.md
-| Tool | g-prefix | Formula |
-|------|----------|---------|
-| gsed | gsed     | gnu-sed |
+## Configuration Sources Not Linked from CLAUDE.md
+| Source | Scope |
+|--------|-------|
+| <verified configuration path> | System-wide |
 ```
 
 Only show sections that have entries. If everything is resolved, say so and skip to Step 8.
@@ -133,10 +126,12 @@ If the scanner output includes `ignored_tools`, mention how many were skipped:
 Present each detected tool individually for the user to decide. For each tool,
 use AskUserQuestion with these options:
 
-- **Install + add to CLAUDE.md** (Recommended) — Install via Homebrew and record in CLAUDE.md
+- **Install + configuration pointer** — Install via Homebrew and propose a one-line CLAUDE.md pointer to a verified configuration source
 - **Install only** — Install but don't modify CLAUDE.md
-- **CLAUDE.md only** — Already installed, just add the CLAUDE.md entry
+- **Configuration pointer only** — Already installed; propose the missing configuration pointer
 - **Dismiss permanently** — Not needed; hide from future scans
+
+Omit pointer options when no configuration source exists or the correct pointer is already present.
 
 If a tool has no known Homebrew formula, adjust options to only show "Dismiss permanently"
 and "Skip for now".
@@ -180,22 +175,16 @@ Report any install failures and continue with the rest.
 
 ### Step 7: Update CLAUDE.md
 
-Add a `## Tool Availability (macOS)` section to `~/.claude/CLAUDE.md` (global config,
-since these are system-wide tools). Follow these rules:
+Read `references/claude-md-templates.md` for the configuration-pointer shape. Read the
+existing CLAUDE.md before editing.
 
-- Consult `references/claude-md-templates.md` for entry format
-- Show proposed additions before writing — never write without confirmation
-- Don't duplicate entries that already exist in CLAUDE.md
-- If the section already exists, append new entries to it
-- If the file doesn't exist, create it with just the tool availability section
+A Tool Availability note is one line pointing at the verified configuration source, never
+an inventory. For system-wide tools it belongs in `~/.claude/CLAUDE.md`; use the repo's
+CLAUDE.md for repo-specific configuration. Reuse an accurate pointer, or replace an old
+inventory rather than appending entries. Without a configuration source, skip the edit.
 
-Read the current file first:
-
-```bash
-cat ~/.claude/CLAUDE.md 2>/dev/null || echo ""
-```
-
-Show the proposed changes as a diff-style preview before applying.
+Show the proposed diff and get confirmation before writing. If the guidance file does not
+exist, create only the section and pointer the user approved.
 
 ### Step 8: Summarize
 
@@ -205,13 +194,10 @@ Show a final summary:
 ## Summary
 
 Installed: filterdiff (patchutils), rg (ripgrep)
-CLAUDE.md: Added 3 entries to ~/.claude/CLAUDE.md
-  - GNU grep available as ggrep
-  - GNU sed available as gsed
-  - filterdiff available (patchutils)
+CLAUDE.md: Linked the verified tool configuration source (one line)
 
 Dismissed: qmd, init_common (won't appear in future scans)
-No action needed: jq (already installed and in CLAUDE.md)
+No action needed: jq (already installed)
 ```
 
 ## Error Handling
@@ -223,7 +209,7 @@ No action needed: jq (already installed and in CLAUDE.md)
 
 **Homebrew not installed:**
 - Warn that brew is required for installation
-- Still offer to update CLAUDE.md with manual install instructions
+- Still offer a CLAUDE.md pointer if a verified manual tool-configuration source exists
 - Provide the Homebrew install command: `/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"`
 
 **Script errors:**
@@ -233,5 +219,5 @@ No action needed: jq (already installed and in CLAUDE.md)
 ## Additional Resources
 
 - `references/tool-database.md` — Complete error pattern → Homebrew formula mappings
-- `references/claude-md-templates.md` — Templates for CLAUDE.md entries
+- `references/claude-md-templates.md` — One-line configuration-pointer shape
 - `scripts/detect-tool-misses.py` — Session scanner script

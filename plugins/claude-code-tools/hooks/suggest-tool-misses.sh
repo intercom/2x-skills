@@ -126,7 +126,7 @@ cat << 'EOF'
 {
   "hookSpecificOutput": {
     "hookEventName": "PostToolUse",
-    "additionalContext": "A genuine 'command not found' or BSD/GNU tool incompatibility was detected in command output. Mention to the user — naturally, in one sentence, and do NOT auto-invoke the skill — that they can run /tool-misses to scan recent sessions and install missing CLI tools via Homebrew, and that they can silence these suggestions with /tool-misses off (re-enable later with /tool-misses on)."
+    "additionalContext": "Detected a 'command not found' or BSD/GNU incompatibility. Mention to the user, in one sentence, without auto-invoking it, that /tool-misses scans recent sessions and installs missing CLI tools via Homebrew; /tool-misses off silences this, /tool-misses on re-enables it."
   }
 }
 EOF

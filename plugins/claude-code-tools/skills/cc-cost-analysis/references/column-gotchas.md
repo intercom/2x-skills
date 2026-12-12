@@ -24,4 +24,4 @@ Depending on your telemetry, skill invocations may appear under more than one fi
 
 ## Model identifiers
 
-Model IDs include version dates and change with new releases. Verify current identifiers with a `GROUP BY model` query before hardcoding them in filters.
+Model IDs change with new releases, and their shape varies: older models can appear with a date suffix (`claude-haiku-4-5-20251001`) while newer ones have none (`claude-haiku-5-5`). Verify current identifiers with a `GROUP BY model` query before hardcoding them in filters.
